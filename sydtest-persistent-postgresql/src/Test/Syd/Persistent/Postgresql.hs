@@ -74,7 +74,19 @@ postgresqlServerSetupFunc = SetupFunc $ \takeTempDB -> do
 adminConfig :: Temp.Config
 adminConfig =
   Temp.defaultConfig
-    { Temp.createDbConfig = Temp.Zlich
+    { Temp.createDbConfig = Temp.Zlich,
+      -- Let the server say why it could not start.
+      --
+      -- tmp-postgres asks for log_min_messages=PANIC, which is quiet in the
+      -- happy path and silent in the only case anyone needs to read: a server
+      -- that dies during startup writes its reason at FATAL, so suppressing
+      -- everything below PANIC turns "could not bind" into an exit code and
+      -- nothing else. At fatal the happy path stays as quiet as it was.
+      Temp.postgresConfigFile =
+        filter
+          (\(k, _) -> k /= "log_min_messages")
+          (Temp.postgresConfigFile Temp.defaultConfig)
+          ++ [("log_min_messages", "fatal")]
     }
 
 -- | Given libpq-style 'Postgres.Options', allocate a small

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0.1] - 2026-08-19
+
+### Changed
+
+* A server that fails to start now says why.  tmp-postgres asks for
+  `log_min_messages=PANIC`, which suppresses the FATAL a server writes when it
+  cannot start, so the only thing that surfaced was
+  `StartPostgresFailed (ExitFailure 1)`.  At `fatal` the happy path is as quiet
+  as it was.
+
 ## [0.4.0.0] - 2026-05-17
 
 ### Added

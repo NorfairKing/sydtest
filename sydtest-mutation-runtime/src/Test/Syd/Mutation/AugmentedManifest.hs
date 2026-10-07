@@ -44,6 +44,7 @@ import Control.Exception (Exception, throwIO)
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString as SB
 import qualified Data.ByteString.Lazy as LB
+import qualified Data.Foldable as Foldable
 import Data.GenValidity
 import Data.GenValidity.Map ()
 import Data.GenValidity.Path ()
@@ -58,6 +59,7 @@ import Path
 import Path.IO (ensureDir, forgivingAbsence)
 import Test.Syd.Mutation.Manifest (MutationRecord (..), relFileCodec)
 import Test.Syd.Mutation.Runtime (MutationId (..))
+import Test.Syd.Mutation.Runtime.Instances ()
 import Test.Syd.Mutation.TestBaselineMap (TestBaselineMap, readTestBaselineMapDirIfExists)
 import Test.Syd.Mutation.TestId (TestId)
 
@@ -293,7 +295,7 @@ mergeAugmentedManifests (AugmentedManifest base) (AugmentedManifest new) =
 -- subcommand both consume the per-package coverage this way.
 readAndUnionCoverageDirs :: [Path Abs Dir] -> IO AugmentedManifest
 readAndUnionCoverageDirs coverageDirs =
-  foldl' mergeAugmentedManifests mempty
+  Foldable.foldl' mergeAugmentedManifests mempty
     <$> mapM (\dir -> readAugmentedManifestFile (dir </> [reldir|augmented|])) coverageDirs
 
 -- | Read and union the per-test baseline timings from the same per-package

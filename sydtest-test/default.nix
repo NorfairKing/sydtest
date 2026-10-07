@@ -1,7 +1,8 @@
 { mkDerivation, async, base, bytestring, containers
 , fast-myers-diff, lib, mtl, opt-env-conf-test, path, path-io
 , QuickCheck, random, safe-coloured-text, stm, sydtest
-, sydtest-discover, sydtest-mutation-runtime, text, time, vector
+, sydtest-discover, sydtest-mutation-core, sydtest-mutation-runtime
+, text, time, vector
 }:
 mkDerivation {
   pname = "sydtest-test";
@@ -11,7 +12,8 @@ mkDerivation {
   testHaskellDepends = [
     async base bytestring containers fast-myers-diff mtl
     opt-env-conf-test path path-io QuickCheck random safe-coloured-text
-    stm sydtest sydtest-mutation-runtime text time vector
+    stm sydtest sydtest-mutation-core sydtest-mutation-runtime text
+    time vector
   ];
   testToolDepends = [ sydtest-discover ];
   doHaddock = false;

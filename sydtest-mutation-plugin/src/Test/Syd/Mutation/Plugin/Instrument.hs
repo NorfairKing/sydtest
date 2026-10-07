@@ -425,7 +425,7 @@ liftTcM = lift . lift . lift
 -- Entry point
 
 -- | Look up the Ids we need from the module's GlobalRdrEnv (populated by the
--- injected @import Test.Syd.Mutation.Plugin.Runtime@ from the parsed-stage plugin),
+-- injected @import Test.Syd.Mutation.Runtime@ from the parsed-stage plugin),
 -- then run the instrumentation.
 runInstrument ::
   TcGblEnv ->
@@ -494,7 +494,7 @@ runInstrument tcGblEnv operators purpose annEnv disabledMutations mSrcPath debug
     $ evalStateT (runWriterT action) emptyInstrState
 
 -- | Look up a value Id from the module's GlobalRdrEnv by OccName.
--- The name must be in scope via the injected import of Test.Syd.Mutation.Plugin.Runtime.
+-- The name must be in scope via the injected import of Test.Syd.Mutation.Runtime.
 lookupRdrEnvId :: GlobalRdrEnv -> String -> TcM Id
 lookupRdrEnvId rdrEnv occStr =
   case lookupOccEnv rdrEnv (mkVarOcc occStr) of
@@ -503,7 +503,7 @@ lookupRdrEnvId rdrEnv occStr =
       liftIO $
         ioError $
           userError $
-            "mutation: " ++ occStr ++ " not in scope (is Test.Syd.Mutation.Plugin.Runtime imported?)"
+            "mutation: " ++ occStr ++ " not in scope (is Test.Syd.Mutation.Runtime imported?)"
 
 -- | Look up a DataCon from the module's GlobalRdrEnv by OccName.
 lookupRdrEnvDataCon :: GlobalRdrEnv -> String -> TcM DataCon
@@ -514,7 +514,7 @@ lookupRdrEnvDataCon rdrEnv occStr =
       liftIO $
         ioError $
           userError $
-            "mutation: " ++ occStr ++ " not in scope (is Test.Syd.Mutation.Plugin.Runtime imported?)"
+            "mutation: " ++ occStr ++ " not in scope (is Test.Syd.Mutation.Runtime imported?)"
 
 instrumentModule :: LHsBinds GhcTc -> InstrM (LHsBinds GhcTc)
 instrumentModule = instrumentBinds

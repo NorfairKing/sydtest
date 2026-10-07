@@ -33,6 +33,7 @@ import Path
 import Path.IO (ensureDir)
 import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationManifest (..), MutationRecord (..))
 import Test.Syd.Mutation.Runtime (MutationId (..))
+import Test.Syd.Mutation.Runtime.Instances ()
 import Text.Colour
 
 -- | Render a single 'MutationRecord' as a header line followed by either:

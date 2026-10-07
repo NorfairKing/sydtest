@@ -34,6 +34,7 @@ import Path
 import Path.IO (ensureDir, listDirRel)
 import System.IO (hPutStrLn, stderr)
 import Test.Syd.Mutation.Runtime (MutationId (..))
+import Test.Syd.Mutation.Runtime.Instances ()
 import Test.Syd.Mutation.TestId (TestId (..))
 
 -- | The reserved operator name carried by a control (no-op) mutation.

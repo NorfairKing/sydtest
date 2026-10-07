@@ -28,7 +28,7 @@ library
       Test.Syd.Mutation.AugmentedManifest
       Test.Syd.Mutation.Manifest
       Test.Syd.Mutation.Manifest.Render
-      Test.Syd.Mutation.Runtime
+      Test.Syd.Mutation.Runtime.Instances
       Test.Syd.Mutation.TestBaselineMap
       Test.Syd.Mutation.TestCoverageMap
       Test.Syd.Mutation.TestId
@@ -52,6 +52,7 @@ library
     , path
     , path-io
     , safe-coloured-text
+    , sydtest-mutation-core
     , text
     , unordered-containers
     , vector

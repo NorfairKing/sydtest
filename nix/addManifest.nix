@@ -1,4 +1,4 @@
-{ haskell, mutationDriver, mutationPlugin }:
+{ haskell, mutationDriver, mutationPlugin, mutationCore }:
 
 # Wrap a Haskell package so that the mutation plugin runs during compilation
 # and writes the mutation manifest to a separate 'manifest' output.
@@ -49,7 +49,7 @@ in
   # Disable static libraries: building .a archives is unnecessary for
   # mutation testing and slows the build without benefit.
   enableStaticLibraries = false;
-  buildDepends = (old.buildDepends or [ ]) ++ [ mutationPlugin ];
+  buildDepends = (old.buildDepends or [ ]) ++ [ mutationPlugin mutationCore ];
   # Limit the main 'Setup build' to the library component. Without this,
   # Cabal would compile every enabled component (test-suites, executables,
   # benchmarks) with the same --ghc-options=-fplugin=... we set below,
@@ -63,11 +63,19 @@ in
     # Tell GHC where to find the plugin itself (the package that defines
     # Test.Syd.Mutation.Plugin).
     "--ghc-option=-plugin-package=sydtest-mutation-plugin"
-    # The parsedResultAction injects 'import Test.Syd.Mutation.Plugin.Runtime ()';
+    # The parsedResultAction injects 'import Test.Syd.Mutation.Runtime ()';
     # expose the package so GHC can resolve that module in compiled modules.
     # Distinct from -plugin-package: -plugin-package is for the plugin module
     # used at compile time; -package makes the runtime module visible at build time.
-    "--ghc-option=-package=sydtest-mutation-plugin"
+    #
+    # It has to be sydtest-mutation-core rather than the plugin: whatever is
+    # exposed here joins the package environment of the code being compiled, so
+    # a package in its closure cannot be instrumented.  GHC would need that
+    # build and the instrumented one at once, and hangs rather than saying so.
+    "--ghc-option=-package=sydtest-mutation-core"
+    # A module with nothing to instrument never calls into it, and the injected
+    # import alone does not count as using the package.
+    "--ghc-option=-Wno-unused-packages"
   ] ++ (if coreLint then [ "--ghc-option=-dcore-lint" ] else [ ]);
   configureFlags = (old.configureFlags or [ ]) ++ configConfigureFlags
     # Disable optimization so GHC doesn't spend superlinear time/memory
@@ -115,7 +123,8 @@ in
     MUTATION_PLUGIN_SKIP=1 ./Setup build \
       --ghc-option=-fplugin=Test.Syd.Mutation.Plugin \
       --ghc-option=-plugin-package=sydtest-mutation-plugin \
-      --ghc-option=-package=sydtest-mutation-plugin
+      --ghc-option=-package=sydtest-mutation-core \
+      --ghc-option=-Wno-unused-packages
   '';
   # The library is installed by nixpkgs's default installPhase (which runs
   # 'Setup copy lib:${pname}').  Executables built in postBuild are not

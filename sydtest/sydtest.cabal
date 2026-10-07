@@ -93,6 +93,7 @@ library
     , safe-coloured-text
     , stm
     , svg-builder
+    , sydtest-mutation-core
     , sydtest-mutation-runtime >=0.1
     , text
     , transformers

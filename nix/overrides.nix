@@ -66,6 +66,7 @@ let
         addManifest = callPackage ./addManifest.nix {
           mutationDriver = self.sydtest-mutation-driver;
           mutationPlugin = self.sydtest-mutation-plugin;
+          mutationCore = self.sydtest-mutation-core;
         };
         addMutationRuntimeDependency = callPackage ./addMutationRuntimeDependency.nix {
           haskellPackages = self;
@@ -89,6 +90,7 @@ let
     "sydtest-hedgehog" = sydtestPkg "sydtest-hedgehog";
     "sydtest-hspec" = sydtestPkg "sydtest-hspec";
     "sydtest-mutation" = sydtestPkg "sydtest-mutation";
+    "sydtest-mutation-core" = sydtestPkg "sydtest-mutation-core";
     "sydtest-mutation-driver" = sydtestPkg "sydtest-mutation-driver";
     "sydtest-mutation-driver-gen" = sydtestPkg "sydtest-mutation-driver-gen";
     "sydtest-mutation-example" = sydtestPkg "sydtest-mutation-example";
@@ -135,6 +137,7 @@ let
   # is not silently excluded.
   mutationPkgNames = [
     "sydtest-mutation"
+    "sydtest-mutation-core"
     "sydtest-mutation-driver"
     "sydtest-mutation-driver-gen"
     "sydtest-mutation-example"

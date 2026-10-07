@@ -43,5 +43,6 @@ tests:
     - sydtest
     - sydtest-mutation-driver
     - sydtest-mutation-driver-gen
+    - sydtest-mutation-core
     - sydtest-mutation-runtime
     - text

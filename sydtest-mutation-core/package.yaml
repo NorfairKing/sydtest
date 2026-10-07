@@ -1,0 +1,21 @@
+name: sydtest-mutation-core
+version: 0.1.0.0
+github: "NorfairKing/sydtest"
+license: OtherLicense
+license-file: LICENSE.md
+author: "Tom Sydney Kerckhove"
+maintainer: "syd@cs-syd.eu"
+category: Testing
+synopsis: The part of sydtest's mutation runtime that instrumented code links against
+description: Instrumented code calls into this package at every mutation site, so it is deliberately kept to a dependency footprint of base and containers. A package cannot be instrumented if it is in this package's dependency closure, because the instrumented build and the runtime would then need two different builds of the same library. See https://github.com/NorfairKing/sydtest#readme for more information.
+
+extra-source-files:
+- CHANGELOG.md
+
+dependencies:
+- base >= 4.7 && < 5
+
+library:
+  source-dirs: src
+  dependencies:
+  - containers

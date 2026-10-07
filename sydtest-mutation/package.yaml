@@ -20,6 +20,7 @@ library:
   source-dirs: src
   dependencies:
   - sydtest
+  - sydtest-mutation-core
   - sydtest-mutation-runtime >=0.1
 
 tests:
@@ -44,5 +45,6 @@ tests:
     - safe-coloured-text
     - sydtest
     - sydtest-mutation
+    - sydtest-mutation-core
     - sydtest-mutation-runtime >=0.1.1
     - text

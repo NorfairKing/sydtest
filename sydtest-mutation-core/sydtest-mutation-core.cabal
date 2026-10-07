@@ -1,0 +1,36 @@
+cabal-version: 1.12
+
+-- This file has been generated from package.yaml by hpack version 0.38.3.
+--
+-- see: https://github.com/sol/hpack
+
+name:           sydtest-mutation-core
+version:        0.1.0.0
+synopsis:       The part of sydtest's mutation runtime that instrumented code links against
+description:    Instrumented code calls into this package at every mutation site, so it is deliberately kept to a dependency footprint of base and containers. A package cannot be instrumented if it is in this package's dependency closure, because the instrumented build and the runtime would then need two different builds of the same library. See https://github.com/NorfairKing/sydtest#readme for more information.
+category:       Testing
+homepage:       https://github.com/NorfairKing/sydtest#readme
+bug-reports:    https://github.com/NorfairKing/sydtest/issues
+author:         Tom Sydney Kerckhove
+maintainer:     syd@cs-syd.eu
+license:        OtherLicense
+license-file:   LICENSE.md
+build-type:     Simple
+extra-source-files:
+    CHANGELOG.md
+
+source-repository head
+  type: git
+  location: https://github.com/NorfairKing/sydtest
+
+library
+  exposed-modules:
+      Test.Syd.Mutation.Runtime
+  other-modules:
+      Paths_sydtest_mutation_core
+  hs-source-dirs:
+      src
+  build-depends:
+      base >=4.7 && <5
+    , containers
+  default-language: Haskell2010

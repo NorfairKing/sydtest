@@ -21,6 +21,7 @@ import Data.Set (Set)
 import qualified Data.Set as Set
 import GHC.Generics (Generic)
 import Test.Syd.Mutation.Runtime (MutationId)
+import Test.Syd.Mutation.Runtime.Instances ()
 import Test.Syd.Mutation.TestId (TestId)
 
 -- | Coverage result for one or more tests: maps each 'TestId' to the set of

@@ -1,8 +1,8 @@
 {-# LANGUAGE DeriveGeneric #-}
-{-# LANGUAGE OverloadedStrings #-}
 
 module Test.Syd.Mutation.Runtime
   ( MutationId (..),
+    validMutationId,
     activeMutation,
     setActiveMutation,
     parseMutationId,
@@ -13,19 +13,14 @@ module Test.Syd.Mutation.Runtime
   )
 where
 
-import Autodocodec
 import Control.Exception (finally)
-import Data.GenValidity
-import Data.GenValidity.Text ()
 import Data.IORef
 import Data.List (intercalate)
 import Data.Set (Set)
 import qualified Data.Set as Set
-import qualified Data.Text as T
 import GHC.Generics (Generic)
 import System.Environment (lookupEnv)
 import System.IO.Unsafe (unsafePerformIO)
-import Test.QuickCheck (listOf1, suchThat)
 
 -- | Identifies a single mutation site. The format of the strings is chosen by
 -- the plugin; the runtime treats this as an opaque key.
@@ -38,31 +33,15 @@ import Test.QuickCheck (listOf1, suchThat)
 newtype MutationId = MutationId [String]
   deriving (Eq, Ord, Show, Generic)
 
-instance Validity MutationId where
-  validate (MutationId parts) =
-    mconcat
-      [ declare "the parts list is non-empty" (not (null parts)),
-        decorateList parts $ \part ->
-          mconcat
-            [ declare "the part is non-empty" (not (null part)),
-              declare "the part contains no '/'" ('/' `notElem` part)
-            ]
-      ]
-
-instance GenValid MutationId where
-  genValid =
-    MutationId
-      <$> listOf1 (T.unpack <$> genValidPart)
-    where
-      genValidPart =
-        genValid `suchThat` \t ->
-          not (T.null t) && not (T.any (== '/') t)
-  shrinkValid (MutationId parts) =
-    filter isValid $
-      map (MutationId . map T.unpack) (shrinkValid (map T.pack parts))
-
-instance HasCodec MutationId where
-  codec = dimapCodec MutationId (\(MutationId parts) -> parts) codec
+-- | Whether a 'MutationId' can be rendered and parsed back.
+--
+-- The 'Validity' instance in @sydtest-mutation-runtime@ checks the same thing
+-- and says which part failed; this one is here because the parser needs it and
+-- this package deliberately does not depend on @validity@.
+validMutationId :: MutationId -> Bool
+validMutationId (MutationId parts) =
+  not (null parts)
+    && all (\part -> not (null part) && '/' `notElem` part) parts
 
 -- | Process-global IORef holding the currently active mutation, if any.
 --
@@ -81,7 +60,7 @@ activeMutation = unsafePerformIO $ do
 parseMutationId :: String -> Maybe MutationId
 parseMutationId s =
   let mid_ = MutationId (splitOn '/' s)
-   in if isValid mid_ then Just mid_ else Nothing
+   in if validMutationId mid_ then Just mid_ else Nothing
   where
     splitOn _ [] = [""]
     splitOn sep (c : cs)

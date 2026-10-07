@@ -157,10 +157,10 @@ plugin =
       -- be type-directed (e.g. replace any expression of type 'Maybe a' with
       -- 'Nothing', or only mutate '+' when the operands are numeric).
       typeCheckResultAction = mutationTypeCheckAction,
-      -- Add an import of Test.Syd.Mutation.Plugin.Runtime at the parsed stage so that
+      -- Add an import of Test.Syd.Mutation.Runtime at the parsed stage so that
       -- ifMutation and MutationId are in tcg_rdr_env for the typecheck action.
       parsedResultAction = mutationAddRuntimeImport,
-      -- Suppress -Wunused-imports for the injected import of Test.Syd.Mutation.Plugin.Runtime.
+      -- Suppress -Wunused-imports for the injected import of Test.Syd.Mutation.Runtime.
       driverPlugin = \_ hscEnv ->
         pure
           hscEnv
@@ -202,9 +202,11 @@ plugin =
       pluginRecompile = flagRecompile
     }
 
--- | Inject @import Test.Syd.Mutation.Plugin.Runtime ()@ into every instrumented module.
--- This ensures sydtest-mutation-plugin is registered as used (it is already in
--- build-depends as the plugin package), and satisfies -Wunused-packages.
+-- | Inject @import Test.Syd.Mutation.Runtime ()@ into every instrumented module.
+-- This is the module that defines 'ifMutation', and it comes from
+-- sydtest-mutation-core, whose dependency footprint is small enough that a
+-- package can be instrumented without needing a second build of one of its own
+-- dependencies.
 --
 -- Also walks the parsed AST for what only it can see, and records both in a
 -- process-global IORef keyed by module name for 'mutationTypeCheckAction' to
@@ -248,7 +250,7 @@ mutationAddRuntimeImport opts ms pr = do
                 mpiModuleAnns = moduleAnnStrings (unLoc lm)
               }
       liftIO $ atomicModifyIORef' moduleParseInfoMap (\m -> (Map.insert mn info m, ()))
-      let runtimeImport = noLocA (simpleImportDecl (mkModuleName "Test.Syd.Mutation.Plugin.Runtime"))
+      let runtimeImport = noLocA (simpleImportDecl (mkModuleName "Test.Syd.Mutation.Runtime"))
           lm' = fmap (\m -> m {hsmodImports = runtimeImport : hsmodImports m}) lm
       pure pr {parsedResultModule = pm {hpm_module = lm'}}
 

@@ -31,6 +31,7 @@ library:
   - path
   - path-io
   - safe-coloured-text
+  - sydtest-mutation-core
   - text
   - unordered-containers
   - vector

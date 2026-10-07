@@ -49,7 +49,6 @@ library
       Test.Syd.Mutation.Plugin.Operators
       Test.Syd.Mutation.Plugin.Operators.TH
       Test.Syd.Mutation.Plugin.OptParse
-      Test.Syd.Mutation.Plugin.Runtime
   other-modules:
       Paths_sydtest_mutation_plugin
   hs-source-dirs:
@@ -68,6 +67,7 @@ library
     , path
     , path-io
     , safe-coloured-text
+    , sydtest-mutation-core
     , sydtest-mutation-runtime >=0.1.1
     , template-haskell
     , text

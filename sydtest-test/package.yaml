@@ -38,6 +38,7 @@ tests:
     - safe-coloured-text
     - stm
     - sydtest >=0.17
+    - sydtest-mutation-core
     - sydtest-mutation-runtime
     - text
     - time

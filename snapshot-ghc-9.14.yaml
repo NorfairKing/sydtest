@@ -1,0 +1,9 @@
+# LTS 24.58 with GHC 9.14.1. The snapshot pins file-io 0.1.6 where GHC 9.14.1 ships 0.1.5;
+# replacing a boot package prunes everything above it, ghc itself included, which the
+# plugin links against, so file-io is dropped and taken from the compiler.
+snapshot:
+  url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/lts/24/58.yaml
+compiler: ghc-9.14.1
+name: lts-24.58-ghc-9.14.1
+drop-packages:
+- file-io

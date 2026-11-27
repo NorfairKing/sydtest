@@ -1,6 +1,6 @@
 cabal-version: 1.12
 
--- This file has been generated from package.yaml by hpack version 0.38.3.
+-- This file has been generated from package.yaml by hpack version 0.39.6.
 --
 -- see: https://github.com/sol/hpack
 
@@ -26,6 +26,7 @@ source-repository head
 library
   exposed-modules:
       Test.Syd.Mutation.Plugin
+      Test.Syd.Mutation.Plugin.Compat
       Test.Syd.Mutation.Plugin.Instrument
       Test.Syd.Mutation.Plugin.Operator.Arith
       Test.Syd.Mutation.Plugin.Operator.BoolLit

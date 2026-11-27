@@ -2,6 +2,7 @@
 
 module Test.Syd.Mutation.Plugin.Operator.BoolLit (theOperator) where
 
+import Test.Syd.Mutation.Plugin.Compat
 import qualified Data.Text as T
 import GHC
 import GHC.Builtin.Types (boolTy, falseDataCon, trueDataCon)
@@ -24,7 +25,7 @@ extractBoolLit = \case
     | occ <- getOccString v, occ `elem` boolLits -> Just occ
   L _ (XExpr (ConLikeTc con _ _))
     | occ <- getOccString con, occ `elem` boolLits -> Just occ
-  L _ (XExpr (WrapExpr (HsWrap _ e))) -> extractBoolLit (noLocA e)
+  L _ (XExpr (WrapTc _ e)) -> extractBoolLit (noLocA e)
   _ -> Nothing
 
 boolLits :: [String]

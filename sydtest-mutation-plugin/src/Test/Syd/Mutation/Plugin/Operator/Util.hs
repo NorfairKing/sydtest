@@ -24,6 +24,7 @@ module Test.Syd.Mutation.Plugin.Operator.Util
   )
 where
 
+import Test.Syd.Mutation.Plugin.Compat
 import Control.Monad.IO.Class (liftIO)
 import Data.List (nub)
 import Data.Text (Text)
@@ -64,7 +65,7 @@ import GHC.Utils.Panic (pprPanic)
 opName :: LHsExpr GhcTc -> Maybe Name
 opName = \case
   L _ (HsVar _ (L _ v)) -> Just (idName v)
-  L _ (XExpr (WrapExpr (HsWrap _ e))) -> opName (noLocA e)
+  L _ (XExpr (WrapTc _ e)) -> opName (noLocA e)
   L _ (XExpr (ExpandedThingTc _ e)) -> opName (noLocA e)
   L _ (HsApp _ f a)
     | Just n <- opName f, getOccString n == "$" -> opName a
@@ -161,7 +162,7 @@ viewHsApp2 e0 = case unwrapWrap e0 of
 -- | Skip outermost 'WrapExpr' layers.
 unwrapWrap :: HsExpr GhcTc -> HsExpr GhcTc
 unwrapWrap = \case
-  XExpr (WrapExpr (HsWrap _ inner)) -> unwrapWrap inner
+  XExpr (WrapTc _ inner) -> unwrapWrap inner
   e -> e
 
 -- | Build the mutated infix application by substituting the operator id.
@@ -198,8 +199,8 @@ mkOpReplacement rdrEnv l origOp r replOccStr = do
     substOpId :: Id -> LHsExpr GhcTc -> LHsExpr GhcTc
     substOpId newId = \case
       L ann (HsVar x (L l' _)) -> L ann (HsVar x (L l' newId))
-      L ann (XExpr (WrapExpr (HsWrap w e))) ->
-        L ann (XExpr (WrapExpr (HsWrap w (unLoc (substOpId newId (noLocA e))))))
+      L ann (XExpr (WrapTc w e)) ->
+        L ann (XExpr (WrapTc w (unLoc (substOpId newId (noLocA e)))))
       L ann (HsApp x f a) -> L ann (HsApp x (substOpId newId f) a)
       L ann (HsAppType x f t) -> L ann (HsAppType x (substOpId newId f) t)
       L ann (HsPar x e) -> L ann (HsPar x (substOpId newId e))
@@ -217,8 +218,8 @@ mkIntLitExpr n oltc =
 substIntegerInWitness :: Integer -> HsExpr GhcTc -> HsExpr GhcTc
 substIntegerInWitness n = \case
   HsApp x f arg -> HsApp x f (fmap (substIntegerInWitness n) arg)
-  HsLit x (HsInteger src _ ty) -> HsLit x (HsInteger src n ty)
-  XExpr (WrapExpr (HsWrap w e)) -> XExpr (WrapExpr (HsWrap w (substIntegerInWitness n e)))
+  HsLit x (HsIntegerTc src _ ty) -> HsLit x (HsIntegerTc src n ty)
+  XExpr (WrapTc w e) -> XExpr (WrapTc w (substIntegerInWitness n e))
   e -> e
 
 -- | Result of matching an expression for the @Const…@ family of operators:
@@ -331,7 +332,7 @@ nonConstructorHead = go
       HsApp _ f _ -> go f
       HsAppType _ f _ -> go f
       HsPar _ e -> go e
-      XExpr (WrapExpr (HsWrap _ e)) -> go (L (getLoc h) e)
+      XExpr (WrapTc _ e) -> go (L (getLoc h) e)
       XExpr (ExpandedThingTc _ e) -> go (L (getLoc h) e)
       _ -> Just ()
 
@@ -356,10 +357,8 @@ mkConstLambda ::
 mkConstLambda [] _ body = body
 mkConstLambda argTys resTy body =
   let pats = map (\ty -> noLocA (WildPat ty)) argTys
-      grhs = noLocA (GRHS noAnn [] body)
-      grhss = GRHSs emptyComments [grhs] (EmptyLocalBinds NoExtField)
-      ctxt = LamAlt LamSingle
-      match = noLocA (Match [] ctxt pats grhss)
+      grhss = mkGRHSsTc body
+      match = mkMatchTc (LamAlt LamSingle) pats grhss
       mgtc =
         MatchGroupTc
           { mg_arg_tys = map (Scaled manyDataConTy) argTys,
@@ -367,7 +366,7 @@ mkConstLambda argTys resTy body =
             mg_origin = Generated OtherExpansion SkipPmc
           }
       mg = MG mgtc (noLocA [match])
-   in noLocA (HsLam [] LamSingle mg)
+   in mkLamTc mg
 
 -- | Build an arrow type @arg1 -> ... -> argN -> resTy@ with default (Many)
 -- multiplicity.
@@ -432,7 +431,7 @@ headFunctionName = go
   where
     go le = case unLoc le of
       HsVar _ (L _ v) -> Just (idName v)
-      XExpr (WrapExpr (HsWrap _ e)) -> go (noLocA e)
+      XExpr (WrapTc _ e) -> go (noLocA e)
       HsAppType _ f _ -> go f
       HsPar _ e -> go e
       _ -> Nothing

@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE QuasiQuotes #-}
 
 -- | Read a Cabal file and extract the declared component names of one
@@ -31,6 +32,9 @@ import Distribution.PackageDescription
 import Distribution.Simple.PackageDescription (readGenericPackageDescription)
 import Distribution.Types.UnqualComponentName (unUnqualComponentName)
 import Distribution.Verbosity (silent)
+#if MIN_VERSION_Cabal(3,14,0)
+import Distribution.Utils.Path (makeSymbolicPath)
+#endif
 import Path
 import Path.IO (copyFile, doesFileExist, ensureDir, getCurrentDir, listDirRel)
 import Test.Syd.Mutation.Driver.OptParse (ComponentKind (..))
@@ -89,7 +93,11 @@ findCabalFile pname dir = do
 -- appear in the file.
 readComponentNames :: ComponentKind -> Path Abs File -> IO [String]
 readComponentNames kind cabalFile = do
+#if MIN_VERSION_Cabal(3,14,0)
+  gpd <- readGenericPackageDescription silent Nothing (makeSymbolicPath (fromAbsFile cabalFile))
+#else
   gpd <- readGenericPackageDescription silent (fromAbsFile cabalFile)
+#endif
   pure $ case kind of
     ComponentExecutables -> map (unUnqualComponentName . fst) (condExecutables gpd)
     ComponentTestSuites -> map (unUnqualComponentName . fst) (condTestSuites gpd)

@@ -83,7 +83,7 @@ prependGuard ::
   LMatch GhcTc (LHsExpr GhcTc)
 prependGuard guardStmt = fmap $ \case
   Match mx ctx pats (GRHSs gx grhss localBinds) ->
-    Match mx ctx pats (GRHSs gx (map (fmap addGuard) grhss) localBinds)
+    Match mx ctx pats (GRHSs gx (fmap (fmap addGuard) grhss) localBinds)
   where
     addGuard :: GRHS GhcTc (LHsExpr GhcTc) -> GRHS GhcTc (LHsExpr GhcTc)
     addGuard = \case

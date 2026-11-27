@@ -4,6 +4,7 @@
 
 module Test.Syd.Mutation.Plugin.Operator.ConstConstructor (theOperator) where
 
+import Test.Syd.Mutation.Plugin.Compat
 import Control.Monad.Reader (asks)
 import qualified Data.Map as Map
 import Data.Text (Text)
@@ -244,7 +245,7 @@ constructorHead = \case
   L _ (HsAppType _ f _) -> constructorHead f
   L _ (HsPar _ e) -> constructorHead e
   L _ (ExprWithTySig _ e _) -> constructorHead e
-  L _ (XExpr (WrapExpr (HsWrap _ e))) -> constructorHead (noLocA e)
+  L _ (XExpr (WrapTc _ e)) -> constructorHead (noLocA e)
   L _ (XExpr (ExpandedThingTc _ e)) -> constructorHead (noLocA e)
   _ -> Nothing
 

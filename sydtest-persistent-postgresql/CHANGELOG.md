@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.3.1] - 2026-11-29
+
+### Fixed
+
+* A test that runs out of time no longer leaves its database behind. Its
+  database was created and dropped while the test could be interrupted, and
+  the server goes on to create a database whose creation is interrupted,
+  which nothing then dropped. Dropping the template's user at the end of the
+  suite then failed, because that user owned the database, and so did the
+  suite.
+
 ## [0.5.3.0] - 2026-11-13
 
 ### Added

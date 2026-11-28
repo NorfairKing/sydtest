@@ -688,7 +688,12 @@ tempCopiedDatabaseSetupFunc
                 )
                 ()
             pure ()
-     in SetupFunc $ bracket createDB deleteDB
+     in -- Uninterruptible, because a test that runs out of time is
+        -- interrupted, and a database that is created or dropped while it is
+        -- interrupted is left behind.
+        -- The server goes on to create it, but nothing drops it, and then
+        -- dropping its owner fails at the end of the suite.
+        SetupFunc $ bracket (uninterruptibleMask_ createDB) (uninterruptibleMask_ . deleteDB)
 
 withAdminConn :: Temp.DB -> (PostgreSQL.Connection -> IO a) -> IO a
 withAdminConn db =

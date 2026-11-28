@@ -6,7 +6,7 @@
 }:
 mkDerivation {
   pname = "sydtest-persistent-postgresql";
-  version = "0.5.3.0";
+  version = "0.5.3.1";
   src = ./.;
   libraryHaskellDepends = [
     base directory filepath monad-logger mtl persistent

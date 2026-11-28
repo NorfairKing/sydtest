@@ -30,14 +30,12 @@ module Test.Syd.Mutation.Plugin.Compat
 where
 
 import GHC
-import GHC.Core.TyCo.Rep (Type)
 import GHC.Tc.Types.Evidence (HsWrapper)
 import GHC.Types.SourceText (SourceText)
 #if MIN_VERSION_ghc(9,14,0)
 import Data.List.NonEmpty (NonEmpty (..))
 import GHC.Core.Predicate (isEvId)
 import GHC.Types.Var (Var)
-import GHC.Hs.Lit (HsLitTc (..))
 #else
 import GHC.Core.Predicate (isEvVar)
 #endif

@@ -178,7 +178,7 @@ anyErrorCall :: Selector ErrorCall
 anyErrorCall = const True
 
 errorCall :: String -> Selector ErrorCall
-errorCall s (ErrorCallWithLocation msg _) = s == msg
+errorCall s (ErrorCall msg) = s == msg
 
 anyIOException :: Selector IOException
 anyIOException = const True

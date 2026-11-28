@@ -37,7 +37,6 @@ module Test.Syd.Mutation.Plugin.Instrument
   )
 where
 
-import Test.Syd.Mutation.Plugin.Compat
 import Control.Monad (filterM, foldM, forM_, when)
 import Control.Monad.Reader
 import Control.Monad.State.Strict
@@ -84,6 +83,7 @@ import GHC.Utils.Outputable (text)
 import Path
 import Path.IO (forgivingAbsence, resolveFile')
 import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationRecord (..), controlOperatorName)
+import Test.Syd.Mutation.Plugin.Compat
 import Test.Syd.Mutation.Plugin.Operator.Util (collectApp, headFunctionName, headNameMatches)
 import Test.Syd.Mutation.Plugin.OptParse (OperatorConfig)
 import Test.Syd.Mutation.Runtime (MutationId (..))

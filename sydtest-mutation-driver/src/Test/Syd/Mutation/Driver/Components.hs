@@ -93,14 +93,19 @@ findCabalFile pname dir = do
 -- appear in the file.
 readComponentNames :: ComponentKind -> Path Abs File -> IO [String]
 readComponentNames kind cabalFile = do
-#if MIN_VERSION_Cabal(3,14,0)
-  gpd <- readGenericPackageDescription silent Nothing (makeSymbolicPath (fromAbsFile cabalFile))
-#else
-  gpd <- readGenericPackageDescription silent (fromAbsFile cabalFile)
-#endif
+  gpd <- readCabalFile cabalFile
   pure $ case kind of
     ComponentExecutables -> map (unUnqualComponentName . fst) (condExecutables gpd)
     ComponentTestSuites -> map (unUnqualComponentName . fst) (condTestSuites gpd)
+
+-- | Parse a .cabal file.  Cabal 3.14 takes the path as a 'SymbolicPath'
+-- relative to an optional working directory.
+readCabalFile :: Path Abs File -> IO GenericPackageDescription
+#if MIN_VERSION_Cabal(3,14,0)
+readCabalFile cabalFile = readGenericPackageDescription silent Nothing (makeSymbolicPath (fromAbsFile cabalFile))
+#else
+readCabalFile cabalFile = readGenericPackageDescription silent (fromAbsFile cabalFile)
+#endif
 
 -- | Print the declared component names from a .cabal file, one per
 -- line.  The function used directly by 'runListComponents' once the

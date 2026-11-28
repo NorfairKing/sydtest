@@ -2,11 +2,11 @@
 
 module Test.Syd.Mutation.Plugin.Operator.BoolLit (theOperator) where
 
-import Test.Syd.Mutation.Plugin.Compat
 import qualified Data.Text as T
 import GHC
 import GHC.Builtin.Types (boolTy, falseDataCon, trueDataCon)
 import GHC.Types.Name (getOccString)
+import Test.Syd.Mutation.Plugin.Compat
 import Test.Syd.Mutation.Plugin.Instrument (InstrM, MutationAlt (..), MutationOperator (..), MutationOperatorKind (..), SrcSpanDelta (..))
 
 theOperator :: MutationOperator

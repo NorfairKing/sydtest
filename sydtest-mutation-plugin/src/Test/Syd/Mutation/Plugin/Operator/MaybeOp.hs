@@ -3,10 +3,10 @@
 
 module Test.Syd.Mutation.Plugin.Operator.MaybeOp (theOperator) where
 
-import Test.Syd.Mutation.Plugin.Compat
 import GHC
 import GHC.Hs.Syn.Type (lhsExprType)
 import GHC.Types.Name (getOccString)
+import Test.Syd.Mutation.Plugin.Compat
 import Test.Syd.Mutation.Plugin.Instrument (InstrM, MutationAlt (..), MutationOperator (..), MutationOperatorKind (..), SrcSpanDelta (..))
 import Test.Syd.Mutation.Plugin.Operator.Util (mkNothingExpr)
 

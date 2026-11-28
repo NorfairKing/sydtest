@@ -4,12 +4,12 @@
 
 module Test.Syd.Mutation.Plugin.Operator.ConstBool (theOperator) where
 
-import Test.Syd.Mutation.Plugin.Compat
 import Control.Monad.Reader (ask)
 import qualified Data.Text as T
 import GHC
 import GHC.Builtin.Types (boolTyCon, falseDataCon, trueDataCon)
 import GHC.Types.Name (getOccString)
+import Test.Syd.Mutation.Plugin.Compat
 import Test.Syd.Mutation.Plugin.Instrument (InstrM, InstrumentEnv (..), MutationAlt (..), MutationOperator (..), MutationOperatorKind (..), OpAppCtx (..), SrcSpanDelta (..))
 import Test.Syd.Mutation.Plugin.Operator.Util (ConstFnMatch (..), arrowTy, mkConstLambda, prefixFormPreview, viewConstFnResult)
 

@@ -71,11 +71,10 @@ pattern HsIntegerTc src n ty = HsInteger src n ty
 
 -- | Right-hand sides with a single unguarded body and no local bindings.
 mkGRHSsTc :: LHsExpr GhcTc -> GRHSs GhcTc (LHsExpr GhcTc)
-mkGRHSsTc body =
 #if MIN_VERSION_ghc(9,14,0)
-  GRHSs emptyComments (noLocA (GRHS noAnn [] body) :| []) (EmptyLocalBinds NoExtField)
+mkGRHSsTc body = GRHSs emptyComments (noLocA (GRHS noAnn [] body) :| []) (EmptyLocalBinds NoExtField)
 #else
-  GRHSs emptyComments [noLocA (GRHS noAnn [] body)] (EmptyLocalBinds NoExtField)
+mkGRHSsTc body = GRHSs emptyComments [noLocA (GRHS noAnn [] body)] (EmptyLocalBinds NoExtField)
 #endif
 
 -- | A match of the given patterns, in a generated context.
@@ -84,20 +83,18 @@ mkMatchTc ::
   [LPat GhcTc] ->
   GRHSs GhcTc (LHsExpr GhcTc) ->
   LMatch GhcTc (LHsExpr GhcTc)
-mkMatchTc ctxt pats grhss =
 #if MIN_VERSION_ghc(9,14,0)
-  noLocA (Match NoExtField ctxt (L noAnn pats) grhss)
+mkMatchTc ctxt pats grhss = noLocA (Match NoExtField ctxt (L noAnn pats) grhss)
 #else
-  noLocA (Match [] ctxt pats grhss)
+mkMatchTc ctxt pats grhss = noLocA (Match [] ctxt pats grhss)
 #endif
 
 -- | A single-alternative lambda over the given match group.
 mkLamTc :: MatchGroup GhcTc (LHsExpr GhcTc) -> LHsExpr GhcTc
-mkLamTc mg =
 #if MIN_VERSION_ghc(9,14,0)
-  noLocA (HsLam noAnn LamSingle mg)
+mkLamTc mg = noLocA (HsLam noAnn LamSingle mg)
 #else
-  noLocA (HsLam [] LamSingle mg)
+mkLamTc mg = noLocA (HsLam [] LamSingle mg)
 #endif
 
 #if MIN_VERSION_ghc(9,14,0)

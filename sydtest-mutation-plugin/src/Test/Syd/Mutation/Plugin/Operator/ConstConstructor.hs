@@ -4,7 +4,6 @@
 
 module Test.Syd.Mutation.Plugin.Operator.ConstConstructor (theOperator) where
 
-import Test.Syd.Mutation.Plugin.Compat
 import Control.Monad.Reader (asks)
 import qualified Data.Map as Map
 import Data.Text (Text)
@@ -20,6 +19,7 @@ import GHC.Types.Id (isDataConId_maybe, realIdUnfolding)
 import GHC.Types.Name (getOccString)
 import GHC.Types.Name.Occurrence (isSymOcc, occNameString)
 import GHC.Types.Var (isTyVar)
+import Test.Syd.Mutation.Plugin.Compat
 import Test.Syd.Mutation.Plugin.Instrument (InstrM, InstrumentEnv (..), MutationAlt (..), MutationOperator (..), MutationOperatorKind (..), OpAppCtx (..), SrcSpanDelta (..))
 import Test.Syd.Mutation.Plugin.Operator.Util (ConstFnMatch (..), ConstructorHeads (..), arrowTy, collectApp, headFunctionName, mkConstLambda, nameMatchCandidates, prefixFormPreview, viewConstFnResultBy)
 import Test.Syd.Mutation.Plugin.OptParse (OperatorConfig (..), operatorExtraStrings)

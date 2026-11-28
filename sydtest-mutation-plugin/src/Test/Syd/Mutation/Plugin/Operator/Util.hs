@@ -24,7 +24,6 @@ module Test.Syd.Mutation.Plugin.Operator.Util
   )
 where
 
-import Test.Syd.Mutation.Plugin.Compat
 import Control.Monad.IO.Class (liftIO)
 import Data.List (nub)
 import Data.Text (Text)
@@ -46,6 +45,7 @@ import GHC.Types.Name.Reader (GlobalRdrEnv, greName, gre_imp, importSpecModule, 
 import GHC.Types.SourceText (mkIntegralLit)
 import GHC.Utils.Outputable (ppr)
 import GHC.Utils.Panic (pprPanic)
+import Test.Syd.Mutation.Plugin.Compat
 
 -- | The 'Name' at the head of an application chain.  At GhcTc the head often
 -- has type and dictionary arguments attached (e.g. @(+) \@Int $dNumInt@), so we

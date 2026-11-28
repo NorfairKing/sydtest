@@ -1,0 +1,9 @@
+snapshot: snapshot-ghc-9.14.yaml
+packages:
+- sydtest
+- sydtest-mutation
+- sydtest-mutation-driver
+- sydtest-mutation-plugin
+- sydtest-mutation-runtime
+extra-deps: [opt-env-conf-0.15.0.3, opt-env-conf-test-0.0.0.5]
+allow-newer: true

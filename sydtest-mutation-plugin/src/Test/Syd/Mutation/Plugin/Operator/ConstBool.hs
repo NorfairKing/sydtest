@@ -9,6 +9,7 @@ import qualified Data.Text as T
 import GHC
 import GHC.Builtin.Types (boolTyCon, falseDataCon, trueDataCon)
 import GHC.Types.Name (getOccString)
+import Test.Syd.Mutation.Plugin.Compat
 import Test.Syd.Mutation.Plugin.Instrument (InstrM, InstrumentEnv (..), MutationAlt (..), MutationOperator (..), MutationOperatorKind (..), OpAppCtx (..), SrcSpanDelta (..))
 import Test.Syd.Mutation.Plugin.Operator.Util (ConstFnMatch (..), arrowTy, mkConstLambda, prefixFormPreview, viewConstFnResult)
 
@@ -50,7 +51,7 @@ isBoolLit :: LHsExpr GhcTc -> Bool
 isBoolLit = \case
   L _ (HsVar _ (L _ v)) -> getOccString v `elem` ["True", "False", "otherwise"]
   L _ (XExpr (ConLikeTc con _ _)) -> getOccString con `elem` ["True", "False"]
-  L _ (XExpr (WrapExpr (HsWrap _ e))) -> isBoolLit (noLocA e)
+  L _ (XExpr (WrapTc _ e)) -> isBoolLit (noLocA e)
   _ -> False
 
 action ::

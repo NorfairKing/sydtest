@@ -6,6 +6,7 @@ import qualified Data.Text as T
 import GHC
 import GHC.Builtin.Types (boolTy, falseDataCon, trueDataCon)
 import GHC.Types.Name (getOccString)
+import Test.Syd.Mutation.Plugin.Compat
 import Test.Syd.Mutation.Plugin.Instrument (InstrM, MutationAlt (..), MutationOperator (..), MutationOperatorKind (..), SrcSpanDelta (..))
 
 theOperator :: MutationOperator
@@ -24,7 +25,7 @@ extractBoolLit = \case
     | occ <- getOccString v, occ `elem` boolLits -> Just occ
   L _ (XExpr (ConLikeTc con _ _))
     | occ <- getOccString con, occ `elem` boolLits -> Just occ
-  L _ (XExpr (WrapExpr (HsWrap _ e))) -> extractBoolLit (noLocA e)
+  L _ (XExpr (WrapTc _ e)) -> extractBoolLit (noLocA e)
   _ -> Nothing
 
 boolLits :: [String]

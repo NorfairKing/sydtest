@@ -19,6 +19,7 @@ import GHC.Types.Id (isDataConId_maybe, realIdUnfolding)
 import GHC.Types.Name (getOccString)
 import GHC.Types.Name.Occurrence (isSymOcc, occNameString)
 import GHC.Types.Var (isTyVar)
+import Test.Syd.Mutation.Plugin.Compat
 import Test.Syd.Mutation.Plugin.Instrument (InstrM, InstrumentEnv (..), MutationAlt (..), MutationOperator (..), MutationOperatorKind (..), OpAppCtx (..), SrcSpanDelta (..))
 import Test.Syd.Mutation.Plugin.Operator.Util (ConstFnMatch (..), ConstructorHeads (..), arrowTy, collectApp, headFunctionName, mkConstLambda, nameMatchCandidates, prefixFormPreview, viewConstFnResultBy)
 import Test.Syd.Mutation.Plugin.OptParse (OperatorConfig (..), operatorExtraStrings)
@@ -244,7 +245,7 @@ constructorHead = \case
   L _ (HsAppType _ f _) -> constructorHead f
   L _ (HsPar _ e) -> constructorHead e
   L _ (ExprWithTySig _ e _) -> constructorHead e
-  L _ (XExpr (WrapExpr (HsWrap _ e))) -> constructorHead (noLocA e)
+  L _ (XExpr (WrapTc _ e)) -> constructorHead (noLocA e)
   L _ (XExpr (ExpandedThingTc _ e)) -> constructorHead (noLocA e)
   _ -> Nothing
 

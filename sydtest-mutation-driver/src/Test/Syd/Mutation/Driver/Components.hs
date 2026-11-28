@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE QuasiQuotes #-}
 
 -- | Read a Cabal file and extract the declared component names of one
@@ -31,6 +32,9 @@ import Distribution.PackageDescription
 import Distribution.Simple.PackageDescription (readGenericPackageDescription)
 import Distribution.Types.UnqualComponentName (unUnqualComponentName)
 import Distribution.Verbosity (silent)
+#if MIN_VERSION_Cabal(3,14,0)
+import Distribution.Utils.Path (makeSymbolicPath)
+#endif
 import Path
 import Path.IO (copyFile, doesFileExist, ensureDir, getCurrentDir, listDirRel)
 import Test.Syd.Mutation.Driver.OptParse (ComponentKind (..))
@@ -89,10 +93,19 @@ findCabalFile pname dir = do
 -- appear in the file.
 readComponentNames :: ComponentKind -> Path Abs File -> IO [String]
 readComponentNames kind cabalFile = do
-  gpd <- readGenericPackageDescription silent (fromAbsFile cabalFile)
+  gpd <- readCabalFile cabalFile
   pure $ case kind of
     ComponentExecutables -> map (unUnqualComponentName . fst) (condExecutables gpd)
     ComponentTestSuites -> map (unUnqualComponentName . fst) (condTestSuites gpd)
+
+-- | Parse a .cabal file.  Cabal 3.14 takes the path as a 'SymbolicPath'
+-- relative to an optional working directory.
+readCabalFile :: Path Abs File -> IO GenericPackageDescription
+#if MIN_VERSION_Cabal(3,14,0)
+readCabalFile cabalFile = readGenericPackageDescription silent Nothing (makeSymbolicPath (fromAbsFile cabalFile))
+#else
+readCabalFile cabalFile = readGenericPackageDescription silent (fromAbsFile cabalFile)
+#endif
 
 -- | Print the declared component names from a .cabal file, one per
 -- line.  The function used directly by 'runListComponents' once the

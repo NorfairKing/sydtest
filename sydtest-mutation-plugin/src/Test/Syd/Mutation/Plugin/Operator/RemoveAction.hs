@@ -110,7 +110,7 @@ rawDoAction ::
   SrcSpanAnnA ->
   XDo GhcTc ->
   HsDoFlavour ->
-  SrcSpanAnnL ->
+  Anno [ExprLStmt GhcTc] ->
   [ExprLStmt GhcTc] ->
   Type ->
   InstrM [MutationAlt]

@@ -1,14 +1,13 @@
 # Contributing
 
-1. Run `nix-shell` to install the pre-commit hooks.
+1. Run `nix develop` to install the pre-commit hooks.
 
 2. Make your contribution.
 
 3. Run these successfully.
 
 ```
-stack clean
-stack test --pedantic
+cabal test all
 nix flake check
 ```
 

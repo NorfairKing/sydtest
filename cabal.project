@@ -1,2 +1,36 @@
-packages: */*.cabal
+packages:
+  sydtest
+  sydtest-aeson
+  sydtest-autodocodec
+  sydtest-discover
+  sydtest-hedgehog
+  sydtest-hedis
+  sydtest-hspec
+  sydtest-persistent
+  sydtest-persistent-postgresql
+  sydtest-persistent-sqlite
+  sydtest-process
+  sydtest-servant
+  sydtest-sqitch-postgres
+  sydtest-sqitch-postgres-persistent
+  sydtest-typed-process
+  sydtest-wai
+  sydtest-webdriver
+  sydtest-webdriver-screenshot
+  sydtest-webdriver-yesod
+  sydtest-yesod
+  sydtest-test
+  sydtest-misbehaved-test-suite
+  sydtest-mutation-runtime
+  sydtest-mutation-plugin
+  sydtest-mutation
+  sydtest-mutation-driver
+  sydtest-mutation-driver-gen
+  sydtest-mutation-example
+  sydtest-mutation-example-cross
+  sydtest-mutation-example-gen
+
+program-options
+  ghc-options: -Wall -Wincomplete-uni-patterns -Wincomplete-record-updates -Wpartial-fields -Widentities -Wredundant-constraints -Wcpp-undef -Wunused-packages -O0
+
 test-show-details: direct

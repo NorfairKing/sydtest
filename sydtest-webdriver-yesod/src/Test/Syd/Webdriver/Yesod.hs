@@ -6,10 +6,6 @@
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
--- Because of webdriver using dangerous constructors
-{-# OPTIONS_GHC -fno-warn-incomplete-record-updates #-}
--- For the undefined trick
-{-# OPTIONS_GHC -fno-warn-unused-pattern-binds #-}
 
 -- | This is a helper module for 'Test.Syd.Webdriver' to let you use Yesod
 -- routes to define webdriver tests.
@@ -47,7 +43,7 @@ import Test.Syd
 import Test.Syd.Wai
 import Test.Syd.Webdriver
 import Test.Syd.Yesod
-import Test.WebDriver as WD hiding (setWindowSize)
+import Test.WebDriver as WD
 import qualified Yesod
 
 -- | Run webdriver tests given a 'SetupFunc' for your app.

@@ -5,10 +5,6 @@
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
--- Because of webdriver using dangerous constructors
-{-# OPTIONS_GHC -fno-warn-incomplete-record-updates #-}
--- For the undefined trick
-{-# OPTIONS_GHC -fno-warn-unused-pattern-binds #-}
 
 module Test.Syd.Webdriver.Screenshot where
 

@@ -154,9 +154,7 @@ in
   postgresql-simple-interval =
     dontCheck (unmarkBroken super.postgresql-simple-interval);
 
-  # sydtest-webdriver is written against the webdriver 0.12 API.
-  # The webdriver version in nixpkgs replaced that API (the WebDriver class,
-  # WDSessionState and the internal command modules are gone), so stay on
-  # 0.12 until sydtest-webdriver is ported.
-  webdriver = dontCheck (self.callHackage "webdriver" "0.12.0.1" { });
+  # The webdriver test suite depends on sandwich-contexts, which Nixpkgs marks
+  # broken.
+  webdriver = dontCheck super.webdriver;
 } // sydtestPackages

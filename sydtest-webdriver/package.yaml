@@ -1,5 +1,5 @@
 name: sydtest-webdriver
-version: 0.0.0.1
+version: 0.1.0.0
 license: OtherLicense
 license-file: LICENSE.md
 author: "Tom Sydney Kerckhove"
@@ -19,20 +19,23 @@ library:
   source-dirs: src
   dependencies:
   - aeson
+  - bytestring
   - http-client
-  - monad-control
+  - http-types
   - mtl
   - network
   - network-uri
   - path
   - path-io
   - port-utils
+  - stm
   - sydtest
   - sydtest-typed-process
   - sydtest-wai
-  - transformers-base
+  - text
   - typed-process
-  - webdriver
+  - unliftio-core
+  - webdriver >=0.15
 
 
 
@@ -51,4 +54,5 @@ tests:
     - sydtest
     - sydtest-wai
     - sydtest-webdriver
-    - wai 
+    - wai
+    - webdriver

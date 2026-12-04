@@ -49,6 +49,7 @@ import Data.GenValidity.Map ()
 import Data.GenValidity.Path ()
 import Data.GenValidity.Text ()
 import qualified Data.HashMap.Strict as HashMap
+import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set
@@ -293,7 +294,7 @@ mergeAugmentedManifests (AugmentedManifest base) (AugmentedManifest new) =
 -- subcommand both consume the per-package coverage this way.
 readAndUnionCoverageDirs :: [Path Abs Dir] -> IO AugmentedManifest
 readAndUnionCoverageDirs coverageDirs =
-  foldl' mergeAugmentedManifests mempty
+  List.foldl' mergeAugmentedManifests mempty
     <$> mapM (\dir -> readAugmentedManifestFile (dir </> [reldir|augmented|])) coverageDirs
 
 -- | Read and union the per-test baseline timings from the same per-package

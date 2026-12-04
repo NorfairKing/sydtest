@@ -30,6 +30,7 @@ import Distribution.PackageDescription
   )
 import Distribution.Simple.PackageDescription (readGenericPackageDescription)
 import Distribution.Types.UnqualComponentName (unUnqualComponentName)
+import Distribution.Utils.Path (makeSymbolicPath)
 import Distribution.Verbosity (silent)
 import Path
 import Path.IO (copyFile, doesFileExist, ensureDir, getCurrentDir, listDirRel)
@@ -89,7 +90,7 @@ findCabalFile pname dir = do
 -- appear in the file.
 readComponentNames :: ComponentKind -> Path Abs File -> IO [String]
 readComponentNames kind cabalFile = do
-  gpd <- readGenericPackageDescription silent (fromAbsFile cabalFile)
+  gpd <- readGenericPackageDescription silent Nothing (makeSymbolicPath (fromAbsFile cabalFile))
   pure $ case kind of
     ComponentExecutables -> map (unUnqualComponentName . fst) (condExecutables gpd)
     ComponentTestSuites -> map (unUnqualComponentName . fst) (condTestSuites gpd)

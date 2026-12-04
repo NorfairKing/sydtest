@@ -16,7 +16,7 @@ theOperator =
       operatorKind = ExpressionOperator $ fmap action . extractBoolLit
     }
 
--- | Extract the OccName of a boolean literal, unwrapping HsWrap and
+-- | Extract the OccName of a boolean literal, unwrapping WrapExpr and
 -- ConLikeTc nodes that GHC inserts after type-checking.
 extractBoolLit :: LHsExpr GhcTc -> Maybe String
 extractBoolLit = \case
@@ -24,7 +24,7 @@ extractBoolLit = \case
     | occ <- getOccString v, occ `elem` boolLits -> Just occ
   L _ (XExpr (ConLikeTc con _ _))
     | occ <- getOccString con, occ `elem` boolLits -> Just occ
-  L _ (XExpr (WrapExpr (HsWrap _ e))) -> extractBoolLit (noLocA e)
+  L _ (XExpr (WrapExpr _ e)) -> extractBoolLit (noLocA e)
   _ -> Nothing
 
 boolLits :: [String]

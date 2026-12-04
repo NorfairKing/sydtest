@@ -61,7 +61,6 @@ import GHC.Core.ConLike (conLikeName)
 import GHC.Core.Predicate (isEvVar)
 import GHC.Core.TyCo.Rep (Scaled (..))
 import GHC.Core.Type (isLiftedTypeKind, typeKind)
-import GHC.Data.Bag (mapBagM)
 import GHC.Data.FastString (mkFastString)
 import GHC.Driver.Env (HscEnv (..))
 import GHC.Driver.Session (WarningFlag (..), wopt_set)
@@ -529,7 +528,7 @@ instrumentModule = instrumentBinds
 -- Bind walkers
 
 instrumentBinds :: LHsBinds GhcTc -> InstrM (LHsBinds GhcTc)
-instrumentBinds = mapBagM (traverse instrumentBind)
+instrumentBinds = mapM (traverse instrumentBind)
 
 instrumentBind :: HsBind GhcTc -> InstrM (HsBind GhcTc)
 instrumentBind = \case
@@ -580,7 +579,7 @@ instrumentBind = \case
   -- the inner binds, which withFunBindEnv would otherwise miss.
   XHsBindsLR ab@AbsBinds {abs_binds, abs_exports} -> do
     let polyNames = map (idName . abe_poly) abs_exports
-    binds' <- foldr withFunBindEnv (mapBagM (traverse instrumentBind) abs_binds) polyNames
+    binds' <- foldr withFunBindEnv (mapM (traverse instrumentBind) abs_binds) polyNames
     pure (XHsBindsLR ab {abs_binds = binds'})
 
 -- | Record @name@ as the enclosing top-level binding for the wrapped action,
@@ -1225,10 +1224,10 @@ instrumentLocalBinds = \case
 instrumentValBinds :: HsValBinds GhcTc -> InstrM (HsValBinds GhcTc)
 instrumentValBinds = \case
   ValBinds x binds sigs ->
-    ValBinds x <$> mapBagM (traverse instrumentBind) binds <*> pure sigs
+    ValBinds x <$> mapM (traverse instrumentBind) binds <*> pure sigs
   XValBindsLR (NValBinds binds sigs) ->
     XValBindsLR . flip NValBinds sigs
-      <$> mapM (\(f, bag) -> (f,) <$> mapBagM (traverse instrumentBind) bag) binds
+      <$> mapM (\(f, bs) -> (f,) <$> mapM (traverse instrumentBind) bs) binds
 
 -- ---------------------------------------------------------------------------
 -- Expression walkers
@@ -1385,8 +1384,8 @@ instrumentExpr _sp = \case
                 Just c -> env {instrumentEnvOpAppCtx = Just c}
                 Nothing -> env
           XExpr . ExpandedThingTc orig <$> local updateEnv (instrumentExpr _sp expanded)
-  XExpr (WrapExpr (HsWrap co e)) ->
-    XExpr . WrapExpr . HsWrap co <$> instrumentExpr _sp e
+  XExpr (WrapExpr co e) ->
+    XExpr . WrapExpr co <$> instrumentExpr _sp e
   e -> pure e
 
 -- | True when an 'HsThingRn' wraps the unexpanded form of a TH splice or
@@ -1447,7 +1446,7 @@ calleeName le = case headFunctionName le of
 constructorName :: LHsExpr GhcTc -> Maybe Name
 constructorName le = case unLoc le of
   XExpr (ConLikeTc con _ _) -> Just (conLikeName con)
-  XExpr (WrapExpr (HsWrap _ e)) -> constructorName (noLocA e)
+  XExpr (WrapExpr _ e) -> constructorName (noLocA e)
   HsAppType _ f _ -> constructorName f
   HsPar _ e -> constructorName e
   _ -> Nothing
@@ -1575,8 +1574,8 @@ instrumentTupArg = \case
 
 instrumentRecordBinds :: HsRecordBinds GhcTc -> InstrM (HsRecordBinds GhcTc)
 instrumentRecordBinds = \case
-  HsRecFields flds md ->
-    HsRecFields
+  HsRecFields recExt flds md ->
+    HsRecFields recExt
       <$> mapM (traverse (\(HsFieldBind x l e pun) -> HsFieldBind x l <$> instrumentLExpr e <*> pure pun)) flds
       <*> pure md
 
@@ -1780,7 +1779,7 @@ wrapWithNoOpControl ty cmid e = do
   let pat = noLocA (VarPat NoExtField (noLocA ctrlId))
       grhs = noLocA (GRHS noAnn [] body)
       grhss = GRHSs emptyComments [grhs] (EmptyLocalBinds NoExtField)
-      match = noLocA (Match [] (LamAlt LamSingle) [pat] grhss)
+      match = noLocA (Match NoExtField (LamAlt LamSingle) (L noAnn [pat]) grhss)
       mgtc =
         MatchGroupTc
           { mg_arg_tys = [Scaled manyDataConTy ty],
@@ -1788,7 +1787,7 @@ wrapWithNoOpControl ty cmid e = do
             mg_origin = Generated OtherExpansion SkipPmc
           }
       mg = MG mgtc (noLocA [match])
-      lam = noLocA (HsLam [] LamSingle mg)
+      lam = noLocA (HsLam noAnn LamSingle mg)
   pure (mkHsApp lam e)
 
 -- | Record one mutation site, returning its 'MutationId' and (when the

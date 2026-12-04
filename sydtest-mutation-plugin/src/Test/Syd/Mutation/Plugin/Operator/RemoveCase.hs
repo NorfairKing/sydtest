@@ -23,7 +23,7 @@ action ::
   XCase GhcTc ->
   LHsExpr GhcTc ->
   XMG GhcTc (LHsExpr GhcTc) ->
-  SrcSpanAnnL ->
+  SrcSpanAnnLW ->
   [LMatch GhcTc (LHsExpr GhcTc)] ->
   Type ->
   InstrM [MutationAlt]

@@ -30,7 +30,7 @@ funOccName :: LHsExpr GhcTc -> Maybe String
 funOccName = \case
   L _ (HsVar _ (L _ v)) -> Just (getOccString v)
   L _ (XExpr (ConLikeTc con _ _)) -> Just (getOccString con)
-  L _ (XExpr (WrapExpr (HsWrap _ e))) -> funOccName (noLocA e)
+  L _ (XExpr (WrapExpr _ e)) -> funOccName (noLocA e)
   _ -> Nothing
 
 action ::

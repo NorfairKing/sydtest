@@ -45,12 +45,12 @@ isArity0BoolLit ConstFnMatch {cfnArgTys} le = case cfnArgTys of
   _ -> False
 
 -- | Returns True for boolean literals and 'otherwise' (which equals True),
--- unwrapping HsWrap and ConLikeTc nodes that GHC inserts after type-checking.
+-- unwrapping WrapExpr and ConLikeTc nodes that GHC inserts after type-checking.
 isBoolLit :: LHsExpr GhcTc -> Bool
 isBoolLit = \case
   L _ (HsVar _ (L _ v)) -> getOccString v `elem` ["True", "False", "otherwise"]
   L _ (XExpr (ConLikeTc con _ _)) -> getOccString con `elem` ["True", "False"]
-  L _ (XExpr (WrapExpr (HsWrap _ e))) -> isBoolLit (noLocA e)
+  L _ (XExpr (WrapExpr _ e)) -> isBoolLit (noLocA e)
   _ -> False
 
 action ::

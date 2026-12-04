@@ -64,7 +64,7 @@ import GHC.Utils.Panic (pprPanic)
 opName :: LHsExpr GhcTc -> Maybe Name
 opName = \case
   L _ (HsVar _ (L _ v)) -> Just (idName v)
-  L _ (XExpr (WrapExpr (HsWrap _ e))) -> opName (noLocA e)
+  L _ (XExpr (WrapExpr _ e)) -> opName (noLocA e)
   L _ (XExpr (ExpandedThingTc _ e)) -> opName (noLocA e)
   L _ (HsApp _ f a)
     | Just n <- opName f, getOccString n == "$" -> opName a
@@ -161,7 +161,7 @@ viewHsApp2 e0 = case unwrapWrap e0 of
 -- | Skip outermost 'WrapExpr' layers.
 unwrapWrap :: HsExpr GhcTc -> HsExpr GhcTc
 unwrapWrap = \case
-  XExpr (WrapExpr (HsWrap _ inner)) -> unwrapWrap inner
+  XExpr (WrapExpr _ inner) -> unwrapWrap inner
   e -> e
 
 -- | Build the mutated infix application by substituting the operator id.
@@ -198,8 +198,8 @@ mkOpReplacement rdrEnv l origOp r replOccStr = do
     substOpId :: Id -> LHsExpr GhcTc -> LHsExpr GhcTc
     substOpId newId = \case
       L ann (HsVar x (L l' _)) -> L ann (HsVar x (L l' newId))
-      L ann (XExpr (WrapExpr (HsWrap w e))) ->
-        L ann (XExpr (WrapExpr (HsWrap w (unLoc (substOpId newId (noLocA e))))))
+      L ann (XExpr (WrapExpr w e)) ->
+        L ann (XExpr (WrapExpr w (unLoc (substOpId newId (noLocA e)))))
       L ann (HsApp x f a) -> L ann (HsApp x (substOpId newId f) a)
       L ann (HsAppType x f t) -> L ann (HsAppType x (substOpId newId f) t)
       L ann (HsPar x e) -> L ann (HsPar x (substOpId newId e))
@@ -218,7 +218,7 @@ substIntegerInWitness :: Integer -> HsExpr GhcTc -> HsExpr GhcTc
 substIntegerInWitness n = \case
   HsApp x f arg -> HsApp x f (fmap (substIntegerInWitness n) arg)
   HsLit x (HsInteger src _ ty) -> HsLit x (HsInteger src n ty)
-  XExpr (WrapExpr (HsWrap w e)) -> XExpr (WrapExpr (HsWrap w (substIntegerInWitness n e)))
+  XExpr (WrapExpr w e) -> XExpr (WrapExpr w (substIntegerInWitness n e))
   e -> e
 
 -- | Result of matching an expression for the @Const…@ family of operators:
@@ -331,7 +331,7 @@ nonConstructorHead = go
       HsApp _ f _ -> go f
       HsAppType _ f _ -> go f
       HsPar _ e -> go e
-      XExpr (WrapExpr (HsWrap _ e)) -> go (L (getLoc h) e)
+      XExpr (WrapExpr _ e) -> go (L (getLoc h) e)
       XExpr (ExpandedThingTc _ e) -> go (L (getLoc h) e)
       _ -> Just ()
 
@@ -359,7 +359,7 @@ mkConstLambda argTys resTy body =
       grhs = noLocA (GRHS noAnn [] body)
       grhss = GRHSs emptyComments [grhs] (EmptyLocalBinds NoExtField)
       ctxt = LamAlt LamSingle
-      match = noLocA (Match [] ctxt pats grhss)
+      match = noLocA (Match NoExtField ctxt (L noAnn pats) grhss)
       mgtc =
         MatchGroupTc
           { mg_arg_tys = map (Scaled manyDataConTy) argTys,
@@ -367,7 +367,7 @@ mkConstLambda argTys resTy body =
             mg_origin = Generated OtherExpansion SkipPmc
           }
       mg = MG mgtc (noLocA [match])
-   in noLocA (HsLam [] LamSingle mg)
+   in noLocA (HsLam noAnn LamSingle mg)
 
 -- | Build an arrow type @arg1 -> ... -> argN -> resTy@ with default (Many)
 -- multiplicity.
@@ -432,7 +432,7 @@ headFunctionName = go
   where
     go le = case unLoc le of
       HsVar _ (L _ v) -> Just (idName v)
-      XExpr (WrapExpr (HsWrap _ e)) -> go (noLocA e)
+      XExpr (WrapExpr _ e) -> go (noLocA e)
       HsAppType _ f _ -> go f
       HsPar _ e -> go e
       _ -> Nothing

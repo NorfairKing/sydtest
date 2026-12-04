@@ -360,19 +360,16 @@
   [31m✗ [m[31m7 [m[31mexceptions.Record construction error.fails in IO, as the result[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:47:57-64: Missing field in record construction field
-       
   
   [36m  output-test/Spec.hs:44[m
   [31m✗ [m[31m8 [m[31mexceptions.Record construction error.fails in IO, as the action[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:47:57-64: Missing field in record construction field
-       
   
   [36m  output-test/Spec.hs:45[m
   [31m✗ [m[31m9 [m[31mexceptions.Record construction error.fails in pure code[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:47:57-64: Missing field in record construction field
-       
   
   [36m  output-test/Spec.hs:48[m
   [31m✗ [m[31m10 [m[31mexceptions.Record selection error[m
@@ -403,19 +400,16 @@
   [31m✗ [m[31m15 [m[31mexceptions.Record update error.fails in IO, as the result[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:51:60-88: Non-exhaustive patterns in record update
-       
   
   [36m  output-test/Spec.hs:44[m
   [31m✗ [m[31m16 [m[31mexceptions.Record update error.fails in IO, as the action[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:51:60-88: Non-exhaustive patterns in record update
-       
   
   [36m  output-test/Spec.hs:45[m
   [31m✗ [m[31m17 [m[31mexceptions.Record update error.fails in pure code[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:51:60-88: Non-exhaustive patterns in record update
-       
   
   [36m  output-test/Spec.hs:52[m
   [31m✗ [m[31m18 [m[31mexceptions.Pattern matching error[m
@@ -426,19 +420,16 @@
   [31m✗ [m[31m19 [m[31mexceptions.Pattern matching error.fails in IO, as the result[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:53:50-64: Non-exhaustive patterns in Cons1 s
-       
   
   [36m  output-test/Spec.hs:44[m
   [31m✗ [m[31m20 [m[31mexceptions.Pattern matching error.fails in IO, as the action[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:53:50-64: Non-exhaustive patterns in Cons1 s
-       
   
   [36m  output-test/Spec.hs:45[m
   [31m✗ [m[31m21 [m[31mexceptions.Pattern matching error.fails in pure code[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:53:50-64: Non-exhaustive patterns in Cons1 s
-       
   
   [36m  output-test/Spec.hs:54[m
   [31m✗ [m[31m22 [m[31mexceptions.ArithException[m
@@ -469,19 +460,16 @@
   [31m✗ [m[31m27 [m[31mexceptions.Pattern matching error.fails in IO, as the result[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:27:10-19: No instance nor default method for class operation toUnit
-       
   
   [36m  output-test/Spec.hs:44[m
   [31m✗ [m[31m28 [m[31mexceptions.Pattern matching error.fails in IO, as the action[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:27:10-19: No instance nor default method for class operation toUnit
-       
   
   [36m  output-test/Spec.hs:45[m
   [31m✗ [m[31m29 [m[31mexceptions.Pattern matching error.fails in pure code[m
        Retries: 3 (does not look flaky)
        output-test/Spec.hs:27:10-19: No instance nor default method for class operation toUnit
-       
   
   [36m  output-test/Spec.hs:70[m
   [31m✗ [m[31m30 [m[31mProperty tests.pure.should fail to show that sorting does nothing[m

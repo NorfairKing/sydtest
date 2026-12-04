@@ -18,15 +18,12 @@ FAIL output-test/Spec.hs:46 exceptions.Record construction error
 
 FAIL output-test/Spec.hs:43 exceptions.Record construction error.fails in IO, as the result
   output-test/Spec.hs:47:57-64: Missing field in record construction field
-  
 
 FAIL output-test/Spec.hs:44 exceptions.Record construction error.fails in IO, as the action
   output-test/Spec.hs:47:57-64: Missing field in record construction field
-  
 
 FAIL output-test/Spec.hs:45 exceptions.Record construction error.fails in pure code
   output-test/Spec.hs:47:57-64: Missing field in record construction field
-  
 
 FAIL output-test/Spec.hs:48 exceptions.Record selection error
   test
@@ -45,30 +42,24 @@ FAIL output-test/Spec.hs:50 exceptions.Record update error
 
 FAIL output-test/Spec.hs:43 exceptions.Record update error.fails in IO, as the result
   output-test/Spec.hs:51:60-88: Non-exhaustive patterns in record update
-  
 
 FAIL output-test/Spec.hs:44 exceptions.Record update error.fails in IO, as the action
   output-test/Spec.hs:51:60-88: Non-exhaustive patterns in record update
-  
 
 FAIL output-test/Spec.hs:45 exceptions.Record update error.fails in pure code
   output-test/Spec.hs:51:60-88: Non-exhaustive patterns in record update
-  
 
 FAIL output-test/Spec.hs:52 exceptions.Pattern matching error
   test
 
 FAIL output-test/Spec.hs:43 exceptions.Pattern matching error.fails in IO, as the result
   output-test/Spec.hs:53:50-64: Non-exhaustive patterns in Cons1 s
-  
 
 FAIL output-test/Spec.hs:44 exceptions.Pattern matching error.fails in IO, as the action
   output-test/Spec.hs:53:50-64: Non-exhaustive patterns in Cons1 s
-  
 
 FAIL output-test/Spec.hs:45 exceptions.Pattern matching error.fails in pure code
   output-test/Spec.hs:53:50-64: Non-exhaustive patterns in Cons1 s
-  
 
 FAIL output-test/Spec.hs:54 exceptions.ArithException
   arithmetic underflow
@@ -87,15 +78,12 @@ FAIL output-test/Spec.hs:56 exceptions.NoMethodError
 
 FAIL output-test/Spec.hs:43 exceptions.Pattern matching error.fails in IO, as the result
   output-test/Spec.hs:27:10-19: No instance nor default method for class operation toUnit
-  
 
 FAIL output-test/Spec.hs:44 exceptions.Pattern matching error.fails in IO, as the action
   output-test/Spec.hs:27:10-19: No instance nor default method for class operation toUnit
-  
 
 FAIL output-test/Spec.hs:45 exceptions.Pattern matching error.fails in pure code
   output-test/Spec.hs:27:10-19: No instance nor default method for class operation toUnit
-  
 
 FAIL output-test/Spec.hs:70 Property tests.pure.should fail to show that sorting does nothing
 

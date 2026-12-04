@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0.1] - 2026-12-04
+
+### Fixed
+
+* Builds with GHC versions before 9.10, whose Prelude does not export `foldl'`.
+
 ## [0.2.0.0] - 2026-10-01
 
 ### Removed

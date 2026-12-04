@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.2.0] - 2026-12-04
+
+### Changed
+
+* Ported to GHC 9.12, which is now the minimum supported GHC version.
+
 ## [0.5.1.0] - 2026-10-13
 
 ### Changed

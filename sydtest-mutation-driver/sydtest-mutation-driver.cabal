@@ -5,7 +5,7 @@ cabal-version: 1.12
 -- see: https://github.com/sol/hpack
 
 name:           sydtest-mutation-driver
-version:        0.4.3.0
+version:        0.4.3.1
 synopsis:       Out-of-process mutation testing driver for sydtest.
 description:    Standalone driver executable that orchestrates the coverage and mutation phases of sydtest's mutation testing infrastructure. Spawns instrumented sydtest test suite executables as children.
 category:       Testing
@@ -39,7 +39,7 @@ library
   hs-source-dirs:
       src
   build-depends:
-      Cabal
+      Cabal >=3.14
     , async
     , base >=4.7 && <5
     , bytestring

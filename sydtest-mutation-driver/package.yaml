@@ -1,5 +1,5 @@
 name: sydtest-mutation-driver
-version: 0.4.3.0
+version: 0.4.3.1
 github: "NorfairKing/sydtest"
 license: OtherLicense
 license-file: LICENSE.md
@@ -18,7 +18,7 @@ dependencies:
 library:
   source-dirs: src
   dependencies:
-  - Cabal
+  - Cabal >=3.14
   - async
   - bytestring
   - containers

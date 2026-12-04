@@ -4,7 +4,7 @@
 }:
 mkDerivation {
   pname = "sydtest-hedis";
-  version = "0.0.0.0";
+  version = "0.0.0.1";
   src = ./.;
   libraryHaskellDepends = [
     base hedis network path path-io port-utils sydtest

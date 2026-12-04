@@ -1,5 +1,5 @@
 name: sydtest-mutation-plugin
-version: 0.5.1.0
+version: 0.5.2.0
 github: "NorfairKing/sydtest"
 license: OtherLicense
 license-file: LICENSE.md
@@ -23,7 +23,7 @@ library:
   - containers
   - directory
   - filepath
-  - ghc
+  - ghc >=9.12
   - ghc-boot
   - mtl
   - opt-env-conf

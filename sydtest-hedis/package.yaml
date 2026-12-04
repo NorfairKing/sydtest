@@ -1,5 +1,5 @@
 name: sydtest-hedis
-version: 0.0.0.0
+version: 0.0.0.1
 github: "NorfairKing/sydtest"
 license: OtherLicense
 license-file: LICENSE.md
@@ -11,6 +11,7 @@ synopsis: An hedis companion library for sydtest
 
 extra-source-files:
 - LICENSE.md
+- CHANGELOG.md
 
 dependencies:
 - base >= 4.7 && < 5
@@ -18,7 +19,7 @@ dependencies:
 library:
   source-dirs: src
   dependencies:
-  - hedis
+  - hedis >=0.16
   - network
   - path
   - path-io

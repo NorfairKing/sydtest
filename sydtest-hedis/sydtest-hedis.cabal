@@ -5,7 +5,7 @@ cabal-version: 1.12
 -- see: https://github.com/sol/hpack
 
 name:           sydtest-hedis
-version:        0.0.0.0
+version:        0.0.0.1
 synopsis:       An hedis companion library for sydtest
 category:       Testing
 homepage:       https://github.com/NorfairKing/sydtest#readme
@@ -18,6 +18,7 @@ license-file:   LICENSE.md
 build-type:     Simple
 extra-source-files:
     LICENSE.md
+    CHANGELOG.md
 
 source-repository head
   type: git
@@ -37,7 +38,7 @@ library
       src
   build-depends:
       base >=4.7 && <5
-    , hedis
+    , hedis >=0.16
     , network
     , path
     , path-io

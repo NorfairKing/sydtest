@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.3.1] - 2026-12-04
+
+### Changed
+
+* Ported to Cabal 3.14, which is now the minimum supported Cabal version.
+
 ## [0.4.3.0] - 2026-10-22
 
 ### Fixed

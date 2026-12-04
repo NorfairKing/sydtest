@@ -64,7 +64,7 @@ redisSpec = redisServerSpec . setupAroundWith' (\serverHandle _ -> redisConnecti
 -- This function cleans the state using `flushall`.
 redisConnectionSetupFunc :: RedisServerHandle -> SetupFunc Redis.Connection
 redisConnectionSetupFunc RedisServerHandle {..} = do
-  let connInfo = Redis.defaultConnectInfo {connectPort = PortNumber redisServerHandlePort}
+  let connInfo = Redis.defaultConnectInfo {connectAddr = ConnectAddrHostPort "localhost" redisServerHandlePort}
   conn <- checkedConnectSetupFunc connInfo
   SetupFunc $ \func -> do
     cleanRedisServerState conn

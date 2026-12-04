@@ -147,4 +147,14 @@ in
           rev = "7f2467a6d6d5f6db7eed59919a6773fe006cf22b";
         })
       { });
+
+  # A dependency of persistent-postgresql.
+  # Nixpkgs marks it broken because its test suite needs a running PostgreSQL
+  # server on localhost, which the build sandbox does not have.
+  postgresql-simple-interval =
+    dontCheck (unmarkBroken super.postgresql-simple-interval);
+
+  # The webdriver test suite depends on sandwich-contexts, which Nixpkgs marks
+  # broken.
+  webdriver = dontCheck super.webdriver;
 } // sydtestPackages

@@ -34,7 +34,7 @@ import System.IO.Unsafe (unsafePerformIO)
 import Test.QuickCheck (listOf1, suchThat)
 
 -- | Identifies a single mutation site. The format of the strings is chosen by
--- the plugin; the runtime treats this as an opaque key.
+-- the plugin; the runtime only hashes it into a 'MutationKey'.
 --
 -- Parts must be non-empty and contain no @\'/\'@: a 'MutationId' is rendered
 -- as the slash-separated concatenation of its parts and parsed back by

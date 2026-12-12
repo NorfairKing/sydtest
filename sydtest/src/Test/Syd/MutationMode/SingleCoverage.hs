@@ -13,15 +13,13 @@ module Test.Syd.MutationMode.SingleCoverage
 where
 
 import Control.Monad (when)
-import Data.IORef
 import qualified Data.Map.Strict as Map
-import qualified Data.Set as Set
 import GHC.Clock (getMonotonicTimeNSec)
 import System.Exit (ExitCode (..), exitWith)
 import System.IO (stderr)
 import Test.Syd.Def
 import Test.Syd.Mutation.Forest (filterTestForestByTrie, testIdTrieFromList)
-import Test.Syd.Mutation.Runtime (withCoverageSlot)
+import Test.Syd.Mutation.Runtime (collectCoverage)
 import Test.Syd.Mutation.TestBaselineMap (TestBaselineMap (..), writeTestBaselineMapFile)
 import Test.Syd.Mutation.TestCoverageMap (TestCoverageMap (..), writeTestCoverageMapFile)
 import Test.Syd.Mutation.TestId (parseTestIdFilterArg, renderTestId)
@@ -51,11 +49,9 @@ runSingleCoverageMode settings failFast covChild spec = do
           }
       trie = testIdTrieFromList [tid]
       filtered = filterTestForestByTrie trie specForest
-  ref <- newIORef Set.empty
   startTime <- getMonotonicTimeNSec
-  resultForest <- withCoverageSlot ref $ runSpecForestSynchronously coverageSettings filtered
+  (resultForest, covered) <- collectCoverage $ runSpecForestSynchronously coverageSettings filtered
   endTime <- getMonotonicTimeNSec
-  covered <- readIORef ref
   let coverageMap = TestCoverageMap (Map.singleton tid covered)
       elapsedMicros = diffMonotonicMicros endTime startTime
   writeTestCoverageMapFile outputFile coverageMap

@@ -20,6 +20,7 @@ extra-source-files:
     CHANGELOG.md
     test_resources/augmented-manifest.json
     test_resources/legacy-mutation-manifest.json
+    test_resources/mutation-keys.txt
     test_resources/mutation-manifest.json
     test_resources/mutation-run-report.json
 

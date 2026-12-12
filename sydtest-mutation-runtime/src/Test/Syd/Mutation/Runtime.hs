@@ -3,25 +3,30 @@
 
 module Test.Syd.Mutation.Runtime
   ( MutationId (..),
-    activeMutation,
+    MutationKey (..),
+    mutationKey,
     setActiveMutation,
     parseMutationId,
     renderMutationId,
     ifMutation,
-    coverageSlot,
-    withCoverageSlot,
+    collectCoverage,
   )
 where
 
 import Autodocodec
 import Control.Exception (finally)
+import Control.Monad (unless)
+import Data.Bits (xor)
+import Data.Char (ord)
 import Data.GenValidity
 import Data.GenValidity.Text ()
 import Data.IORef
-import Data.List (intercalate)
+import qualified Data.IntSet as IntSet
+import Data.List (foldl', intercalate)
 import Data.Set (Set)
 import qualified Data.Set as Set
 import qualified Data.Text as T
+import Data.Word (Word64)
 import GHC.Generics (Generic)
 import System.Environment (lookupEnv)
 import System.IO.Unsafe (unsafePerformIO)
@@ -64,15 +69,55 @@ instance GenValid MutationId where
 instance HasCodec MutationId where
   codec = dimapCodec MutationId (\(MutationId parts) -> parts) codec
 
--- | Process-global IORef holding the currently active mutation, if any.
+-- | The key an instrumented site is identified by at runtime.
+--
+-- A 'MutationId' is a list of strings, and every evaluation of an instrumented
+-- expression compares its id with the active one, or inserts it into the
+-- coverage set.
+-- Doing that with strings made gathering coverage several times slower than
+-- running the same code without it.
+-- A key is compared with one machine-word comparison instead.
+--
+-- Keys are a hash of the id, so two ids can share a key.
+-- The driver knows every id in a run and refuses to run when two of them do;
+-- see 'Test.Syd.Mutation.Manifest.mutationKeyIndex'.
+newtype MutationKey = MutationKey Int
+  deriving (Eq, Ord, Show, Generic)
+
+instance Validity MutationKey
+
+instance GenValid MutationKey where
+  genValid = genValidStructurally
+  shrinkValid = shrinkValidStructurally
+
+instance HasCodec MutationKey where
+  codec = dimapCodec MutationKey (\(MutationKey k) -> k) codec
+
+-- | The key the plugin compiles into a mutation site, and the runtime
+-- activates for a mutation.
+--
+-- The plugin computes it at compile time and the runtime again when a
+-- mutation is activated, in another process built by possibly another
+-- compiler, so it is a fixed function of the id's characters rather than
+-- anything seeded or platform-dependent: FNV-1a, over code points instead of
+-- bytes.
+mutationKey :: MutationId -> MutationKey
+mutationKey mid_ =
+  let offsetBasis = 14695981039346656037 :: Word64
+      prime = 1099511628211 :: Word64
+      step :: Word64 -> Char -> Word64
+      step h c = (h `xor` fromIntegral (ord c)) * prime
+   in MutationKey (fromIntegral (foldl' step offsetBasis (renderMutationId mid_)))
+
+-- | The key of the active mutation, if any.
 --
 -- Initialised from the MUTATION_ACTIVE environment variable at process start;
 -- the runner may also call 'setActiveMutation' directly.
-{-# NOINLINE activeMutation #-}
-activeMutation :: IORef (Maybe MutationId)
-activeMutation = unsafePerformIO $ do
+{-# NOINLINE activeMutationKey #-}
+activeMutationKey :: IORef (Maybe MutationKey)
+activeMutationKey = unsafePerformIO $ do
   env <- lookupEnv "MUTATION_ACTIVE"
-  newIORef (parseMutationId =<< env)
+  newIORef (mutationKey <$> (parseMutationId =<< env))
 
 -- | Parse a mutation id from the MUTATION_ACTIVE env var format (slash-separated).
 --
@@ -96,48 +141,58 @@ renderMutationId (MutationId parts) = intercalate "/" parts
 
 -- | Set the active mutation. Call this from the runner before each test run.
 setActiveMutation :: Maybe MutationId -> IO ()
-setActiveMutation = writeIORef activeMutation
+setActiveMutation = writeIORef activeMutationKey . fmap mutationKey
 
 -- | Emitted at every mutation site by the plugin.
 --
--- When @mid@ is the active mutation, evaluates to @mutated@; otherwise to
--- @original@.  When no mutation is active but a coverage slot is installed,
--- records @mid@ as covered.
+-- When the site's key is the active mutation's, evaluates to @mutated@;
+-- otherwise to @original@.
+-- When no mutation is active but coverage is being collected, records the
+-- site as covered.
 --
 -- 'NOINLINE' prevents GHC from floating the 'readIORef' on 'coverageSlot' out
 -- of the call site or CSE-ing it across calls.  Each 'ifMutation' call must
--- read 'coverageSlot' afresh so that 'withCoverageSlot' can install and
--- uninstall the slot between tests in the coverage phase.  The
--- 'activeMutation' read is constant within a process (mutations run in
--- separate processes, each set by MUTATION_ACTIVE at start), but the
--- 'coverageSlot' read is not.
+-- read 'coverageSlot' afresh so that 'collectCoverage' can install and
+-- uninstall the slot between tests in the coverage phase.  The active
+-- mutation is constant within a process (mutations run in separate
+-- processes), but the coverage slot is not.
 {-# NOINLINE ifMutation #-}
-ifMutation :: MutationId -> a -> a -> a
-ifMutation mid mutated original =
+ifMutation :: MutationKey -> a -> a -> a
+ifMutation key mutated original =
   unsafePerformIO $ do
-    active <- readIORef activeMutation
+    active <- readIORef activeMutationKey
     case active of
-      Just aid -> pure $ if aid == mid then mutated else original
+      Just activeKey -> pure $ if activeKey == key then mutated else original
       Nothing -> do
         mSlot <- readIORef coverageSlot
         case mSlot of
           Nothing -> pure ()
-          Just ref -> modifyIORef' ref (Set.insert mid)
+          Just ref -> do
+            let MutationKey k = key
+            -- Almost every evaluation is of a site that is already covered,
+            -- so look before paying for an atomic update.
+            covered <- readIORef ref
+            unless (IntSet.member k covered) $
+              atomicModifyIORef' ref (\s -> (IntSet.insert k s, ()))
         pure original
 
 -- | Process-global slot for per-test coverage collection.
 --
 -- When 'Just ref' is installed, every 'ifMutation' call (with no active
--- mutation) inserts its 'MutationId' into @ref@.  Install and remove via
--- 'withCoverageSlot'.
+-- mutation) inserts its key into @ref@.  Install and remove via
+-- 'collectCoverage'.
 {-# NOINLINE coverageSlot #-}
-coverageSlot :: IORef (Maybe (IORef (Set MutationId)))
+coverageSlot :: IORef (Maybe (IORef IntSet.IntSet))
 coverageSlot = unsafePerformIO (newIORef Nothing)
 
--- | Run @action@ with @ref@ installed as the coverage accumulator.
--- The slot is cleared (set back to 'Nothing') when the action finishes,
--- even if it throws.
-withCoverageSlot :: IORef (Set MutationId) -> IO a -> IO a
-withCoverageSlot ref action = do
-  writeIORef coverageSlot (Just ref)
-  action `finally` writeIORef coverageSlot Nothing
+-- | Run @action@ and return the keys of the mutation sites it evaluated.
+--
+-- The slot is cleared when the action finishes, even if it throws.
+collectCoverage :: IO a -> IO (a, Set MutationKey)
+collectCoverage action = do
+  ref <- newIORef IntSet.empty
+  result <-
+    (writeIORef coverageSlot (Just ref) >> action)
+      `finally` writeIORef coverageSlot Nothing
+  covered <- readIORef ref
+  pure (result, Set.fromDistinctAscList (map MutationKey (IntSet.toAscList covered)))

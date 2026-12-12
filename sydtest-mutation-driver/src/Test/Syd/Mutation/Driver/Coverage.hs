@@ -24,7 +24,7 @@ import Control.Exception (bracket_)
 import qualified Control.Exception as Exception
 import qualified Data.ByteString.Lazy as LB
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -32,7 +32,7 @@ import Data.Text.Encoding (decodeUtf8Lenient)
 import GHC.Conc (getNumCapabilities)
 import Path
 import Path.IO (withSystemTempDir)
-import System.Exit (ExitCode (..), exitWith)
+import System.Exit (ExitCode (..), die, exitWith)
 import System.IO (BufferMode (LineBuffering), hFlush, hSetBuffering, stderr)
 import System.Process.Typed (proc, readProcessStdout_, runProcess)
 import Test.Syd.Mutation.AugmentedManifest
@@ -47,12 +47,14 @@ import Test.Syd.Mutation.AugmentedManifest
   )
 import Test.Syd.Mutation.Manifest
   ( MutationGroup (..),
+    MutationKeyCollision (..),
     MutationManifest (..),
     MutationRecord (..),
     isControlOperator,
+    mutationKeyIndex,
     readManifestDir,
   )
-import Test.Syd.Mutation.Runtime (MutationId, renderMutationId)
+import Test.Syd.Mutation.Runtime (MutationId, MutationKey, mutationKey, renderMutationId)
 import Test.Syd.Mutation.TestBaselineMap
   ( TestBaselineMap (..),
     readTestBaselineMapDirIfExists,
@@ -116,6 +118,10 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
       emitCoverageEvent (CoverageProgressSkipped CoverageSkipNoMutations)
       writeEmptyAugmented
     else do
+      -- Before any child runs, because a collision makes the run meaningless.
+      keyIndex <- case mutationKeyIndex mutationKey allRecords of
+        Right index -> pure index
+        Left collision -> die (renderMutationKeyCollision collision)
       leafIds <- listSuiteTestIds childExe
       let total = length leafIds
       if total == 0
@@ -140,7 +146,7 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
           let (coverageMaps, baselineMaps) = unzip childResults
               TestCoverageMap coverageMap = mconcat coverageMaps
               TestBaselineMap baselineMap = mconcat baselineMaps
-              mutationCoverage = invertCoverageMap coverageMap
+              mutationCoverage = invertCoverageMap (Map.map (keysToIds keyIndex) coverageMap)
           let newAugmented = buildAugmentedManifest mutationCoverage baselineMap allRecords
           existing <- readAugmentedManifestFileIfExists augDir
           let augmented = case existing of
@@ -367,3 +373,21 @@ invertCoverageMap =
           mids
     )
     Map.empty
+
+-- | The ids of the covered keys.
+--
+-- A key with no id in the manifests belongs to a library that was
+-- instrumented but not handed to this run, so it is dropped, as its id would
+-- have been.
+keysToIds :: Map.Map MutationKey MutationId -> Set.Set MutationKey -> Set.Set MutationId
+keysToIds keyIndex =
+  Set.fromList . mapMaybe (`Map.lookup` keyIndex) . Set.toList
+
+renderMutationKeyCollision :: MutationKeyCollision -> String
+renderMutationKeyCollision MutationKeyCollision {mutationKeyCollisionFirst, mutationKeyCollisionSecond} =
+  unlines
+    [ "sydtest-mutation-driver: two mutations share a key, so neither could be told apart from the other at runtime:",
+      "  " ++ renderMutationId mutationKeyCollisionFirst,
+      "  " ++ renderMutationId mutationKeyCollisionSecond,
+      "Disable one of them to run."
+    ]

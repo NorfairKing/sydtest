@@ -29,7 +29,7 @@ import Path
 import Path.IO (withSystemTempDir)
 import Test.Syd
 import Test.Syd.Mutation.AugmentedManifest
-import Test.Syd.Mutation.Runtime (MutationId (..))
+import Test.Syd.Mutation.Runtime (MutationId (..), MutationKey (..))
 import Test.Syd.Mutation.TestBaselineMap
   ( TestBaselineMap (..),
     readTestBaselineMapFile,
@@ -51,7 +51,7 @@ spec = describe "phase boundary smoke (bug #1)" $ do
         readOne (i :: Int) = withSystemTempDir "phase-boundary-cov" $ \dir -> do
           let path = fromAbsFile (dir </> [relfile|coverage.json|])
               tid = TestId ((T.pack ('t' : show i), 0) :| [])
-              cm = TestCoverageMap (Map.singleton tid (Set.singleton (MutationId ["M", "Op", show i, "1", "5", "r", "1"])))
+              cm = TestCoverageMap (Map.singleton tid (Set.singleton (MutationKey i)))
           writeTestCoverageMapFile path cm
           eRead <- readTestCoverageMapFile path
           case eRead of

@@ -56,7 +56,7 @@ import qualified Data.Text.Encoding as TE
 -- 'typeKind' is hidden because 'GHC' re-exports the GHCi-eval 'typeKind' from
 -- 'GHC.Runtime.Eval', which clashes with the 'GHC.Core.Type.typeKind' used below.
 import GHC hiding (typeKind)
-import GHC.Builtin.Types (charTy, manyDataConTy, mkListTy)
+import GHC.Builtin.Types (manyDataConTy)
 import GHC.Core.ConLike (conLikeName)
 import GHC.Core.Predicate (isEvVar)
 import GHC.Core.TyCo.Rep (Scaled (..))
@@ -78,7 +78,7 @@ import GHC.Types.Id (idName, mkSysLocal)
 import GHC.Types.Name (getOccString)
 import GHC.Types.Name.Occurrence (lookupOccEnv, mkDataOcc, mkVarOcc)
 import GHC.Types.Name.Reader (GlobalRdrEnv, greName)
-import GHC.Types.SourceText (SourceText (NoSourceText))
+import GHC.Types.SourceText (mkIntegralLit)
 import GHC.Types.SrcLoc (combineRealSrcSpans)
 import GHC.Utils.Outputable (text)
 import Path
@@ -86,7 +86,7 @@ import Path.IO (forgivingAbsence, resolveFile')
 import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationRecord (..), controlOperatorName)
 import Test.Syd.Mutation.Plugin.Operator.Util (collectApp, headFunctionName, headNameMatches)
 import Test.Syd.Mutation.Plugin.OptParse (OperatorConfig)
-import Test.Syd.Mutation.Runtime (MutationId (..))
+import Test.Syd.Mutation.Runtime (MutationId (..), MutationKey (..), mutationKey)
 
 -- ---------------------------------------------------------------------------
 -- Source delta
@@ -242,8 +242,8 @@ data InstrumentEnv = InstrumentEnv
     instrumentEnvRdrEnv :: GlobalRdrEnv,
     -- | Id for Test.Syd.Mutation.Runtime.ifMutation, looked up once per module.
     instrumentEnvIfMutationId :: Id,
-    -- | DataCon for Test.Syd.Mutation.Runtime.MutationId, looked up once per module.
-    instrumentEnvMutationIdCon :: DataCon,
+    -- | DataCon for Test.Syd.Mutation.Runtime.MutationKey, looked up once per module.
+    instrumentEnvMutationKeyCon :: DataCon,
     -- | Operators to try.  Both kinds live in one list; the expression walker
     -- uses the 'ExpressionOperator's and the binding walker the
     -- 'FunctionDeclarationOperator's.
@@ -461,7 +461,7 @@ runInstrument tcGblEnv operators purpose annEnv disabledMutations mSrcPath debug
   let rdrEnv = tcg_rdr_env tcGblEnv
       modul = tcg_mod tcGblEnv
   ifMutId <- lookupRdrEnvId rdrEnv "ifMutation"
-  mutIdCon <- lookupRdrEnvDataCon rdrEnv "MutationId"
+  mutKeyCon <- lookupRdrEnvDataCon rdrEnv "MutationKey"
   mSrcFile <- liftIO $ case mSrcPath >>= parseRelFile of
     Nothing -> pure Nothing
     Just relFile -> do
@@ -476,7 +476,7 @@ runInstrument tcGblEnv operators purpose annEnv disabledMutations mSrcPath debug
         instrumentEnvCurrentBinding = Nothing,
         instrumentEnvRdrEnv = rdrEnv,
         instrumentEnvIfMutationId = ifMutId,
-        instrumentEnvMutationIdCon = mutIdCon,
+        instrumentEnvMutationKeyCon = mutKeyCon,
         instrumentEnvOperators = activeOperators,
         instrumentEnvPurpose = purpose,
         instrumentEnvKnownOperators = Set.fromList (map operatorName operators),
@@ -2076,23 +2076,16 @@ wrapWithIfMutation ::
   LHsExpr GhcTc ->
   InstrM (LHsExpr GhcTc)
 wrapWithIfMutation ty mid mutatedExpr origExpr = do
-  InstrumentEnv {instrumentEnvIfMutationId, instrumentEnvMutationIdCon} <- ask
-  midExpr <- liftTcM $ buildMutationIdExpr instrumentEnvMutationIdCon mid
+  InstrumentEnv {instrumentEnvIfMutationId, instrumentEnvMutationKeyCon} <- ask
+  let keyExpr = buildMutationKeyExpr instrumentEnvMutationKeyCon (mutationKey mid)
   let ifMutVar = nlHsTyApp instrumentEnvIfMutationId [ty]
-      call = mkHsApp (mkHsApp (mkHsApp ifMutVar midExpr) mutatedExpr) origExpr
+      call = mkHsApp (mkHsApp (mkHsApp ifMutVar keyExpr) mutatedExpr) origExpr
   pure call
 
--- | Build a 'MutationId' expression from a list of strings.
+-- | Build a 'MutationKey' literal expression.
 --
--- > MutationId ["module", "op", ...]
-buildMutationIdExpr :: DataCon -> MutationId -> TcM (LHsExpr GhcTc)
-buildMutationIdExpr con (MutationId parts) = do
-  let strExprs = map mkHsStringExpr parts
-      listExpr = noLocA (ExplicitList (mkListTy charTy) strExprs)
-      conExpr = nlHsDataCon con
-  pure (mkHsApp conExpr listExpr)
-
--- | Build a string literal expression of type 'String' (= '[Char]').
-mkHsStringExpr :: String -> LHsExpr GhcTc
-mkHsStringExpr s =
-  noLocA (HsLit NoExtField (HsString NoSourceText (mkFastString s)))
+-- > MutationKey 1234
+buildMutationKeyExpr :: DataCon -> MutationKey -> LHsExpr GhcTc
+buildMutationKeyExpr con (MutationKey k) =
+  let intExpr = noLocA (HsLit NoExtField (HsInt NoExtField (mkIntegralLit k)))
+   in mkHsApp (nlHsDataCon con) intExpr

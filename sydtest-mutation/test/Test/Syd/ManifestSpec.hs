@@ -5,8 +5,10 @@ module Test.Syd.ManifestSpec (spec) where
 
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString as SB
+import qualified Data.Map.Strict as Map
 import Test.Syd
 import Test.Syd.Mutation.Manifest
+import Test.Syd.Mutation.Runtime (MutationId (..), MutationKey (..), mutationKey)
 import Test.Syd.Validity
 import Test.Syd.Validity.Aeson
 
@@ -37,3 +39,31 @@ spec = do
             mutRecContextAfter r `shouldBe` []
             mutRecCoveringTests r `shouldBe` Nothing
           _ -> expectationFailure $ "unexpected manifest shape: " ++ show groups
+
+  describe "mutationKeyIndex" $ do
+    it "indexes every id of a manifest under its own key" $
+      forAllValid $ \manifest@(MutationManifest groups) ->
+        mutationKeyIndex mutationKey manifest
+          `shouldBe` Right
+            ( Map.fromList
+                [ (mutationKey (mutRecId r), mutRecId r)
+                | MutationGroup rs <- groups,
+                  r <- rs
+                ]
+            )
+
+    it "does not count an id that appears twice as a collision" $
+      forAllValid $ \r ->
+        mutationKeyIndex (const (MutationKey 0)) (MutationManifest [MutationGroup [r, r]])
+          `shouldBe` Right (Map.singleton (MutationKey 0) (mutRecId r))
+
+    it "reports two distinct ids that share a key" $
+      forAllValid $ \r1 -> do
+        let MutationId parts = mutRecId r1
+        let r2 = r1 {mutRecId = MutationId (parts ++ ["other"])}
+        mutationKeyIndex (const (MutationKey 0)) (MutationManifest [MutationGroup [r1, r2]])
+          `shouldBe` Left
+            MutationKeyCollision
+              { mutationKeyCollisionFirst = mutRecId r1,
+                mutationKeyCollisionSecond = mutRecId r2
+              }

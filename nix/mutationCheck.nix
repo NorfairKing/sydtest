@@ -76,6 +76,8 @@
 #       non-reproducible and inconsistent with a lower-volume diff-scoped
 #       run. Cap it for the same reason you cap 'coverageJobs'. Pass 'null'
 #       to fall back to the harness default of 'getNumCapabilities'.
+# - optimisationFlags: GHC flags for the instrumented libraries; see
+#       ./addManifest.nix.
 # - coverageRetry: how many times to retry a failing coverage child before
 #       giving up. Defaults to the harness default (3). Useful when test
 #       suites flake on contended resources (e.g. tmp-postgres' port binding)
@@ -106,6 +108,8 @@
   # (ill-typed/ill-kinded Core) fail at compile time instead of as a runtime
   # crash.  Off by default; see ./addManifest.nix.
 , coreLint ? false
+  # GHC flags for the instrumented libraries; see ./addManifest.nix.
+, optimisationFlags ? [ "-O0" ]
 , assertAllKilled ? true
 , assertNoneUncovered ? true
 , ghcMemLimit ? "16g"
@@ -157,7 +161,7 @@ let
         # bare '<pname>-<version>' the Haskell builder would give it.
         value = (addManifest
           {
-            inherit configFile ghcMemLimit coreLint;
+            inherit configFile ghcMemLimit coreLint optimisationFlags;
           }
           super.${pkg}).overrideAttrs (_: {
           name = "${name}-instrument-${pkg}";

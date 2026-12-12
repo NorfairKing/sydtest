@@ -2,6 +2,13 @@
 
 ## [0.33.5.0] - 2026-12-12
 
+### Added
+
+* `sydtest.mutationCheck` and `sydtest.addManifest` take `optimisationFlags`,
+  the GHC flags of the instrumented build, defaulting to `-O0` as before.
+  Flags that optimise without `-fno-full-laziness`, or that set no optimisation
+  level, fail evaluation.
+
 ### Changed
 
 * The mutation coverage child records covered mutation sites by key, as

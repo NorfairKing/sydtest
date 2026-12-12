@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.5.0] - 2026-12-12
+
+### Changed
+
+* The mutation coverage child records covered mutation sites by key, as
+  `sydtest-mutation-runtime >= 0.3` does.
+  Use it with `sydtest-mutation-driver >= 0.4.4.0`.
+
 ## [0.33.4.1] - 2026-11-18
 
 ### Changed

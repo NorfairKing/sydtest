@@ -20,12 +20,15 @@ import qualified Data.Map.Strict as Map
 import Data.Set (Set)
 import qualified Data.Set as Set
 import GHC.Generics (Generic)
-import Test.Syd.Mutation.Runtime (MutationId)
+import Test.Syd.Mutation.Runtime (MutationKey)
 import Test.Syd.Mutation.TestId (TestId)
 
--- | Coverage result for one or more tests: maps each 'TestId' to the set of
--- 'MutationId's reached during that test's execution.
-newtype TestCoverageMap = TestCoverageMap (Map.Map TestId (Set MutationId))
+-- | Coverage result for one or more tests: maps each 'TestId' to the keys of
+-- the mutation sites reached during that test's execution.
+--
+-- Keys rather than ids, because keys are what a running test records; the
+-- driver, which has the manifests, turns them back into ids.
+newtype TestCoverageMap = TestCoverageMap (Map.Map TestId (Set MutationKey))
   deriving (Show, Eq, Generic)
   deriving (Aeson.ToJSON, Aeson.FromJSON) via (Autodocodec TestCoverageMap)
 

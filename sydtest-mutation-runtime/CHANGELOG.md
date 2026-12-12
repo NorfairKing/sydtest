@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.3.0.0] - 2026-12-12
+
+### Changed
+
+* `ifMutation` takes a `MutationKey`, an integer computed from the id by
+  `mutationKey`, instead of the `MutationId` itself.
+  Comparing and recording string ids on every evaluation of an instrumented
+  expression made coverage collection several times slower than a plain run.
+* `TestCoverageMap` holds the keys of the covered sites instead of their ids.
+
+### Added
+
+* `MutationKey`, `mutationKey` and `collectCoverage`.
+* `mutationKeyIndex` and `MutationKeyCollision`, which map keys back to ids
+  and refuse two ids that share a key.
+
+### Removed
+
+* `activeMutation`, `coverageSlot` and `withCoverageSlot`.
+  Use `setActiveMutation` and `collectCoverage`.
+
 ## [0.2.0.1] - 2026-12-04
 
 ### Fixed

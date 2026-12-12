@@ -6,7 +6,7 @@
 }:
 mkDerivation {
   pname = "sydtest-mutation-runtime";
-  version = "0.2.0.1";
+  version = "0.3.0.0";
   src = ./.;
   libraryHaskellDepends = [
     aeson autodocodec base bytestring containers fast-myers-diff

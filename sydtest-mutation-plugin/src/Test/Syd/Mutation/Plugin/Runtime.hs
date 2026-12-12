@@ -1,3 +1,3 @@
-module Test.Syd.Mutation.Plugin.Runtime (ifMutation, MutationId (..)) where
+module Test.Syd.Mutation.Plugin.Runtime (ifMutation, MutationKey (..)) where
 
-import Test.Syd.Mutation.Runtime (MutationId (..), ifMutation)
+import Test.Syd.Mutation.Runtime (MutationKey (..), ifMutation)

@@ -1,5 +1,5 @@
 name: sydtest
-version: 0.33.4.1
+version: 0.33.5.0
 github: "NorfairKing/sydtest"
 license: OtherLicense
 license-file: LICENSE.md
@@ -44,7 +44,7 @@ library:
     - safe-coloured-text
     - stm
     - svg-builder
-    - sydtest-mutation-runtime >=0.1
+    - sydtest-mutation-runtime >=0.3
     - text
     - transformers
     - vector

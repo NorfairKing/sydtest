@@ -158,7 +158,7 @@ plugin =
       -- 'Nothing', or only mutate '+' when the operands are numeric).
       typeCheckResultAction = mutationTypeCheckAction,
       -- Add an import of Test.Syd.Mutation.Plugin.Runtime at the parsed stage so that
-      -- ifMutation and MutationId are in tcg_rdr_env for the typecheck action.
+      -- ifMutation and MutationKey are in tcg_rdr_env for the typecheck action.
       parsedResultAction = mutationAddRuntimeImport,
       -- Suppress -Wunused-imports for the injected import of Test.Syd.Mutation.Plugin.Runtime.
       driverPlugin = \_ hscEnv ->

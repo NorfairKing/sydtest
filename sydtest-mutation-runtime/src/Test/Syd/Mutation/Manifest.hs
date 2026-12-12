@@ -7,6 +7,8 @@ module Test.Syd.Mutation.Manifest
   ( MutationRecord (..),
     MutationGroup (..),
     MutationManifest (..),
+    MutationKeyCollision (..),
+    mutationKeyIndex,
     controlOperatorName,
     isControlOperator,
     readManifestFile,
@@ -19,6 +21,7 @@ module Test.Syd.Mutation.Manifest
 where
 
 import Autodocodec
+import Control.Monad (foldM)
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString as SB
 import qualified Data.ByteString.Lazy as LB
@@ -33,7 +36,7 @@ import GHC.Generics (Generic)
 import Path
 import Path.IO (ensureDir, listDirRel)
 import System.IO (hPutStrLn, stderr)
-import Test.Syd.Mutation.Runtime (MutationId (..))
+import Test.Syd.Mutation.Runtime (MutationId (..), MutationKey)
 import Test.Syd.Mutation.TestId (TestId (..))
 
 -- | The reserved operator name carried by a control (no-op) mutation.
@@ -182,6 +185,42 @@ instance Semigroup MutationManifest where
 
 instance Monoid MutationManifest where
   mempty = MutationManifest []
+
+-- | Two distinct ids that share a key.
+data MutationKeyCollision = MutationKeyCollision
+  { mutationKeyCollisionFirst :: !MutationId,
+    mutationKeyCollisionSecond :: !MutationId
+  }
+  deriving (Show, Eq)
+
+-- | Which id each key in a manifest stands for.
+--
+-- Fails when two distinct ids share a key: coverage recorded under that key
+-- could be either's, and activating one would activate both.
+--
+-- Takes the key function so that a collision, which the real one makes too
+-- rare to construct, can be tested.
+mutationKeyIndex ::
+  (MutationId -> MutationKey) ->
+  MutationManifest ->
+  Either MutationKeyCollision (Map.Map MutationKey MutationId)
+mutationKeyIndex keyOf (MutationManifest groups) =
+  let insertOne ::
+        Map.Map MutationKey MutationId ->
+        MutationId ->
+        Either MutationKeyCollision (Map.Map MutationKey MutationId)
+      insertOne index mid_ =
+        let key = keyOf mid_
+         in case Map.lookup key index of
+              Just other
+                | other /= mid_ ->
+                    Left
+                      MutationKeyCollision
+                        { mutationKeyCollisionFirst = other,
+                          mutationKeyCollisionSecond = mid_
+                        }
+              _ -> Right (Map.insert key mid_ index)
+   in foldM insertOne Map.empty [mutRecId r | MutationGroup rs <- groups, r <- rs]
 
 -- | Write a 'MutationManifest' to @<dir>/<moduleName>.json@.
 writeManifestFile :: Path Abs Dir -> String -> MutationManifest -> IO ()

@@ -22,7 +22,8 @@ import Data.GenValidity
 import Data.GenValidity.Text ()
 import Data.IORef
 import qualified Data.IntSet as IntSet
-import Data.List (foldl', intercalate)
+import Data.List (intercalate)
+import qualified Data.List as List
 import Data.Set (Set)
 import qualified Data.Set as Set
 import qualified Data.Text as T
@@ -107,7 +108,7 @@ mutationKey mid_ =
       prime = 1099511628211 :: Word64
       step :: Word64 -> Char -> Word64
       step h c = (h `xor` fromIntegral (ord c)) * prime
-   in MutationKey (fromIntegral (foldl' step offsetBasis (renderMutationId mid_)))
+   in MutationKey (fromIntegral (List.foldl' step offsetBasis (renderMutationId mid_)))
 
 -- | The key of the active mutation, if any.
 --

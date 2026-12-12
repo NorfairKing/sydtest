@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.33.5.0] - 2026-12-12
+
+### Added
+
+* `sydtest.mutationCheck` takes `moduleShardSources`, which gives each module
+  of the listed libraries a mutation-phase derivation of its own, read from
+  the library's `.cabal` file.
+  Modules then run in parallel, also across machines.
+* `sydtest.mutationCheck` and `sydtest.addManifest` take `optimisationFlags`,
+  the GHC flags of the instrumented build, defaulting to `-O0` as before.
+
+### Changed
+
+* The mutation coverage child records covered mutation sites by key, as
+  `sydtest-mutation-runtime >= 0.3` does.
+  Use it with `sydtest-mutation-driver >= 0.4.4.0`.
+
 ## [0.33.4.1] - 2026-11-18
 
 ### Changed

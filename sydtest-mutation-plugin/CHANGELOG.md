@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0.0] - 2026-12-12
+
+### Changed
+
+* Mutation sites carry an integer key instead of their string id, which makes
+  instrumented code much cheaper to run, most of all while coverage is
+  collected.
+  Requires `sydtest-mutation-runtime >= 0.3`.
+* `Test.Syd.Mutation.Plugin.Runtime` exports `MutationKey` instead of
+  `MutationId`.
+
 ## [0.5.2.0] - 2026-12-04
 
 ### Changed

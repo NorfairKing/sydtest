@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.4.0] - 2026-12-12
+
+### Added
+
+* `run --module MODULE` runs only the mutations of the given modules.
+
+### Changed
+
+* The coverage phase reads coverage as mutation keys and maps them back to ids
+  with the manifests, failing when two ids share a key.
+  Test suites must be built with `sydtest >= 0.33.5.0`.
+
 ## [0.4.3.1] - 2026-12-04
 
 ### Changed

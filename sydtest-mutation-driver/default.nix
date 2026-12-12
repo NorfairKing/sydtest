@@ -4,7 +4,7 @@
 }:
 mkDerivation {
   pname = "sydtest-mutation-driver";
-  version = "0.4.3.1";
+  version = "0.4.4.0";
   src = ./.;
   isLibrary = true;
   isExecutable = true;

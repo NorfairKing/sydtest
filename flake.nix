@@ -69,8 +69,10 @@
         release = haskellPackages.sydtestRelease;
         mutation-manifest-example = pkgs.callPackage ./nix/mutationManifestCheck.nix { inherit haskellPackages; };
         mutation-dead-disable = pkgs.callPackage ./nix/deadDisableCheck.nix { inherit haskellPackages; };
+        mutation-cabal-library-modules = pkgs.callPackage ./nix/cabalLibraryModulesCheck.nix { };
       } // (import ./nix/mutation-checks.nix {
         inherit haskellPackages;
+        inherit (pkgs) runCommand jq;
       }) // {
         shell = self.devShells.${system}.default;
         pre-commit = pre-commit-hooks.lib.${system}.run {

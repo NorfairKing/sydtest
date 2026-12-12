@@ -15,6 +15,7 @@
 * `MutationKey`, `mutationKey` and `collectCoverage`.
 * `mutationKeyIndex` and `MutationKeyCollision`, which map keys back to ids
   and refuse two ids that share a key.
+* `mutationIdsInModules`, the ids of the mutations in some modules of a manifest.
 
 ### Removed
 

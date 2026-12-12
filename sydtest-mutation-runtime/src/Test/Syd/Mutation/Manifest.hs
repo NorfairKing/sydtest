@@ -9,6 +9,7 @@ module Test.Syd.Mutation.Manifest
     MutationManifest (..),
     MutationKeyCollision (..),
     mutationKeyIndex,
+    mutationIdsInModules,
     controlOperatorName,
     isControlOperator,
     readManifestFile,
@@ -30,6 +31,8 @@ import Data.GenValidity.Containers ()
 import Data.GenValidity.Path ()
 import Data.GenValidity.Text ()
 import qualified Data.Map.Strict as Map
+import Data.Set (Set)
+import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as T
 import GHC.Generics (Generic)
@@ -221,6 +224,16 @@ mutationKeyIndex keyOf (MutationManifest groups) =
                         }
               _ -> Right (Map.insert key mid_ index)
    in foldM insertOne Map.empty [mutRecId r | MutationGroup rs <- groups, r <- rs]
+
+-- | The ids of the mutations in the given modules.
+mutationIdsInModules :: Set Text -> MutationManifest -> Set MutationId
+mutationIdsInModules modules (MutationManifest groups) =
+  Set.fromList
+    [ mutRecId r
+    | MutationGroup rs <- groups,
+      r <- rs,
+      mutRecModule r `Set.member` modules
+    ]
 
 -- | Write a 'MutationManifest' to @<dir>/<moduleName>.json@.
 writeManifestFile :: Path Abs Dir -> String -> MutationManifest -> IO ()

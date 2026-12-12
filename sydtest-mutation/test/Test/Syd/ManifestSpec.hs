@@ -6,6 +6,7 @@ module Test.Syd.ManifestSpec (spec) where
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString as SB
 import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import Test.Syd
 import Test.Syd.Mutation.Manifest
 import Test.Syd.Mutation.Runtime (MutationId (..), MutationKey (..), mutationKey)
@@ -67,3 +68,16 @@ spec = do
               { mutationKeyCollisionFirst = mutRecId r1,
                 mutationKeyCollisionSecond = mutRecId r2
               }
+
+  describe "mutationIdsInModules" $ do
+    it "selects every mutation when given every module" $
+      forAllValid $ \manifest@(MutationManifest groups) ->
+        mutationIdsInModules
+          (Set.fromList [mutRecModule r | MutationGroup rs <- groups, r <- rs])
+          manifest
+          `shouldBe` Set.fromList [mutRecId r | MutationGroup rs <- groups, r <- rs]
+
+    it "selects a module's mutations regardless of the other modules in the manifest" $
+      forAllValid $ \(modules, m1, m2) ->
+        mutationIdsInModules modules (m1 <> m2)
+          `shouldBe` (mutationIdsInModules modules m1 `Set.union` mutationIdsInModules modules m2)

@@ -2,6 +2,13 @@
 
 ## [0.33.5.0] - 2026-12-12
 
+### Added
+
+* `sydtest.mutationCheck` takes `moduleShardSources`, which gives each module
+  of the listed libraries a mutation-phase derivation of its own, read from
+  the library's `.cabal` file.
+  Modules then run in parallel, also across machines.
+
 ### Changed
 
 * The mutation coverage child records covered mutation sites by key, as

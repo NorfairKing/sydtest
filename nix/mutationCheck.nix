@@ -17,7 +17,9 @@
 #   mutation phase is split per library: 'passthru.report.<lib>' is the report
 #   for one library, the same derivation that library's sealed check is built
 #   from.  The returned derivation itself is an aggregate that symlinks every
-#   per-library piece under '<lib>/', so building it builds them all.
+#   per-library piece under '<lib>/', so building it builds them all.  A
+#   library listed in 'moduleShardSources' is split further: its report is
+#   an aggregate of one report per module, 'passthru.report.<lib>.<module>'.
 #
 # - 'passthru.coverage': a separate, much cheaper set of derivations that run
 #   only the coverage phase and emit the augmented manifest ('augmented/', the
@@ -76,6 +78,10 @@
 #       non-reproducible and inconsistent with a lower-volume diff-scoped
 #       run. Cap it for the same reason you cap 'coverageJobs'. Pass 'null'
 #       to fall back to the harness default of 'getNumCapabilities'.
+# - optimisationFlags: GHC flags for the instrumented libraries; see
+#       ./addManifest.nix.
+# - moduleShardSources: libraries whose mutation phase gets one derivation
+#       per module, mapped to their source directory; see the argument below.
 # - coverageRetry: how many times to retry a failing coverage child before
 #       giving up. Defaults to the harness default (3). Useful when test
 #       suites flake on contended resources (e.g. tmp-postgres' port binding)
@@ -106,6 +112,15 @@
   # (ill-typed/ill-kinded Core) fail at compile time instead of as a runtime
   # crash.  Off by default; see ./addManifest.nix.
 , coreLint ? false
+  # GHC flags for the instrumented libraries; see ./addManifest.nix.
+, optimisationFlags ? [ "-O0" ]
+  # Libraries whose mutation phase is split into one derivation per module,
+  # mapped to their source directory (the one holding <lib>.cabal), e.g.
+  # { mylib = ./mylib; }.  The module list is read from that .cabal file at
+  # evaluation time.  A module's derivation is rebuilt only when its inputs
+  # change, like any other, and the modules build in parallel, also across
+  # machines.  Libraries not listed here get one derivation for all modules.
+, moduleShardSources ? { }
 , assertAllKilled ? true
 , assertNoneUncovered ? true
 , ghcMemLimit ? "16g"
@@ -126,6 +141,7 @@
 
 let
   inherit (haskellPackages.sydtest) addManifest assertMutationScore;
+  cabalLibraryModules = import ./cabalLibraryModules.nix { inherit (pkgs) lib; };
   driver = haskellPackages.sydtest-mutation-driver;
 
   libraryPackages = packages ++ libraries;
@@ -157,7 +173,7 @@ let
         # bare '<pname>-<version>' the Haskell builder would give it.
         value = (addManifest
           {
-            inherit configFile ghcMemLimit coreLint;
+            inherit configFile ghcMemLimit coreLint optimisationFlags;
           }
           super.${pkg}).overrideAttrs (_: {
           name = "${name}-instrument-${pkg}";
@@ -407,9 +423,11 @@ let
   # here, and because nix does not keep a failed build there is nothing for a
   # later attempt to read back: retrying is another 'nix build' rather than a
   # hunt for the store path holding the stale answer.
-  perLibraryReport = libPkg:
+  #
+  # With 'modules' non-empty, only those modules' mutations are run.
+  mutationReport = { libPkg, drvName, modules }:
     pkgs.stdenv.mkDerivation (localeEnv // {
-      name = "${name}-mutation-${libPkg}";
+      name = drvName;
       dontUnpack = true;
       buildInputs = testPkgInputs ++ [ driver ];
       # Test executables spawn tools (postgresql, git, nix, ...) at
@@ -430,6 +448,7 @@ let
 
         ${driver}/bin/sydtest-mutation-driver run \
           --manifest=${toString (manifestFor libPkg)} \
+          ${pkgs.lib.concatMapStringsSep " " (m: "--module=${m}") modules} \
           ${pkgs.lib.concatStringsSep " " suitePkgFlags} \
           ${coverageDirFlags} \
           --child-mem-limit=${testProcessMemLimit} \
@@ -445,27 +464,86 @@ let
       dontInstall = true;
     });
 
+  # An aggregate view over an attrset of derivations: a cheap derivation that
+  # symlinks each one under '$out/<key>', so building it forces every piece
+  # while each stays reachable for inspection.  The pieces are also attached as
+  # passthrus, so '<aggregate>.<key>' builds one on its own.
+  aggregateNamed = aggName: drvsByKey:
+    (pkgs.runCommand aggName { } (
+      ''
+        mkdir -p "$out"
+      '' + pkgs.lib.concatStringsSep "\n"
+        (pkgs.lib.mapAttrsToList
+          (key: d: ''
+            ln -s "${d}" "$out/${key}"
+          '')
+          drvsByKey)
+    )).overrideAttrs (old: {
+      passthru = (old.passthru or { }) // drvsByKey;
+    });
+
+  isSharded = libPkg: moduleShardSources ? ${libPkg};
+
+  shardModulesOf = libPkg:
+    cabalLibraryModules (moduleShardSources.${libPkg} + "/${libPkg}.cabal");
+
+  # One report per module of a sharded library, keyed by module name.
+  reportsByModule = libPkg:
+    builtins.listToAttrs (map
+      (moduleName: {
+        name = moduleName;
+        value = mutationReport {
+          inherit libPkg;
+          drvName = "${name}-mutation-${libPkg}-${moduleName}";
+          modules = [ moduleName ];
+        };
+      })
+      (shardModulesOf libPkg));
+
+  # The module list of a sharded library is read from its .cabal file, which
+  # can miss modules (see ./cabalLibraryModules.nix), and a module without a
+  # derivation would have its mutations silently go untested.  The manifest
+  # knows every module that has mutations, so check against it once it exists.
+  shardCompleteness = libPkg:
+    pkgs.runCommand "${name}-shards-${libPkg}" { } ''
+      expected=(${pkgs.lib.escapeShellArgs (shardModulesOf libPkg)})
+      missing=()
+      for f in ${manifestFor libPkg}/*.json; do
+        [ -e "$f" ] || continue
+        mod="$(basename "$f" .json)"
+        case " ''${expected[*]} " in
+          *" $mod "*) ;;
+          *) missing+=("$mod") ;;
+        esac
+      done
+      if [ "''${#missing[@]}" -ne 0 ]; then
+        echo "FAIL: these modules of ${libPkg} have mutations but no derivation of their own:"
+        printf '  %s\n' "''${missing[@]}"
+        echo "They were not found in ${libPkg}.cabal's library stanza."
+        exit 1
+      fi
+      touch "$out"
+    '';
+
   # The per-library reports keyed by instrumented-library package name, exposed
   # as the '.report.<lib>' passthru so each library's report can be built and
-  # inspected on its own.
+  # inspected on its own.  A sharded library's report is an aggregate of its
+  # module reports, each reachable as '.report.<lib>.<module>'.
   reportByLib =
     builtins.listToAttrs (map
-      (libPkg: { name = libPkg; value = perLibraryReport libPkg; })
+      (libPkg: {
+        name = libPkg;
+        value =
+          if isSharded libPkg
+          then aggregateNamed "${name}-mutation-${libPkg}" (reportsByModule libPkg)
+          else
+            mutationReport {
+              inherit libPkg;
+              drvName = "${name}-mutation-${libPkg}";
+              modules = [ ];
+            };
+      })
       libraryPackages);
-
-  # An aggregate view over a per-library attrset: a cheap derivation that
-  # symlinks each library's derivation under '$out/<lib>', so building it forces
-  # every per-library piece while each stays reachable for inspection.
-  aggregateNamed = aggName: drvsByLib:
-    pkgs.runCommand aggName { } (
-      pkgs.lib.concatStringsSep "\n"
-        (pkgs.lib.mapAttrsToList
-          (libPkg: d: ''
-            mkdir -p "$out"
-            ln -s "${d}" "$out/${libPkg}"
-          '')
-          drvsByLib)
-    );
 
   # The diff-scoped runner: 'nix run' this to mutation-test only the subset
   # of mutations implied by a diff (default: 'git diff' against the
@@ -511,14 +589,29 @@ let
 
   # One assertMutationScore check per library, keyed by library name.  Each
   # fails the build if that library has surviving (or, by default, uncovered)
-  # mutations; the aggregate below fails if any per-library check fails.
+  # mutations; the aggregate below fails if any per-library check fails.  A
+  # sharded library gets one check per module, aggregated, together with the
+  # check that no module with mutations was left without a derivation.
   checkByLib =
     builtins.mapAttrs
-      (libPkg: rep: assertMutationScore {
-        name = "${name}-check-${libPkg}";
-        inherit assertNoneUncovered;
-        report = rep;
-      })
+      (libPkg: rep:
+        if isSharded libPkg
+        then
+          aggregateNamed "${name}-check-${libPkg}"
+            ((builtins.mapAttrs
+              (moduleName: moduleRep: assertMutationScore {
+                name = "${name}-check-${libPkg}-${moduleName}";
+                inherit assertNoneUncovered;
+                report = moduleRep;
+              })
+              (reportsByModule libPkg))
+            // { shards = shardCompleteness libPkg; })
+        else
+          assertMutationScore {
+            name = "${name}-check-${libPkg}";
+            inherit assertNoneUncovered;
+            report = rep;
+          })
       reportByLib;
 
   # Attach the building blocks as passthrus on whichever derivation we return,

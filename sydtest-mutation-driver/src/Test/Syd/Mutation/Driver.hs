@@ -49,7 +49,7 @@ import Test.Syd.Mutation.Driver.DiffRun (runDiff)
 import Test.Syd.Mutation.Driver.Mutate (runMutationMode)
 import Test.Syd.Mutation.Driver.OptParse
 import Test.Syd.Mutation.Driver.SuitePkg (walkSuitePkgs)
-import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationManifest (..), MutationRecord (..), readManifestDir)
+import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationManifest (..), MutationRecord (..), mutationIdsInModules, readManifestDir)
 import Test.Syd.Mutation.Runtime (renderMutationId)
 import Test.Syd.Mutation.TestBaselineMap (writeTestBaselineMapDir)
 
@@ -88,6 +88,7 @@ runDriver MutationDriverSettings {..} = do
   suites <- walkSuitePkgs mutationDriverSettingSuitePkgs
   prepareAugmentedFromCoverageDirs
     mutationDriverSettingManifests
+    mutationDriverSettingModules
     mutationDriverSettingCoverageDirs
     mutationDriverSettingAugmentedManifestDir
   -- Mutation phase: 'runMutationMode' spawns each covering suite's mutation
@@ -156,15 +157,19 @@ runDriver MutationDriverSettings {..} = do
 prepareAugmentedFromCoverageDirs ::
   -- | This library's mutation manifest directories (@--manifest@)
   [Path Abs Dir] ->
+  -- | The modules to run the mutations of (@--module@), all when empty
+  [Text] ->
   -- | Pre-computed per-package coverage directories (@--coverage-dir@)
   [Path Abs Dir] ->
   -- | Where to write the assembled augmented manifest
   Path Abs Dir ->
   IO ()
-prepareAugmentedFromCoverageDirs manifestDirs coverageDirs augDir = do
+prepareAugmentedFromCoverageDirs manifestDirs modules coverageDirs augDir = do
   unioned@(AugmentedManifest unionedGroups) <- readAndUnionCoverageDirs coverageDirs
-  MutationManifest groups <- mconcat <$> mapM readManifestDir manifestDirs
-  let libIds = Set.fromList [mutRecId rec | MutationGroup recs <- groups, rec <- recs]
+  manifest@(MutationManifest groups) <- mconcat <$> mapM readManifestDir manifestDirs
+  let libIds = case modules of
+        [] -> Set.fromList [mutRecId rec | MutationGroup recs <- groups, rec <- recs]
+        _ -> mutationIdsInModules (Set.fromList modules) manifest
       unionIds =
         Set.fromList
           [augmentedMutationRecordId rec | AugmentedMutationGroup recs <- unionedGroups, rec <- recs]

@@ -31,6 +31,7 @@ module Test.Syd.Mutation.Driver.OptParse
   )
 where
 
+import Data.Text (Text)
 import GHC.Generics (Generic)
 import OptEnvConf
 import Path
@@ -107,6 +108,10 @@ parseSuitePkgSpec s = case splitOnEq s of
 -- filesystem.
 data MutationDriverSettings = MutationDriverSettings
   { mutationDriverSettingManifests :: ![Path Abs Dir],
+    -- | Run only the mutations in these modules, all of the manifests' when
+    -- empty.  This is what lets a mutation check split one library's
+    -- mutation phase into a derivation per module.
+    mutationDriverSettingModules :: ![Text],
     mutationDriverSettingSuitePkgs :: ![SuitePkgSpec],
     -- | Pre-computed per-package coverage directories (each holding
     -- @augmented/@), as produced by the @coverage@ subcommand.  The @run@
@@ -207,6 +212,15 @@ mutationDriverSettingsParser = do
           option,
           long "manifest",
           metavar "DIR"
+        ]
+  mutationDriverSettingModules <-
+    many $
+      setting
+        [ help "Run only the mutations in this module (may be repeated; default: every module in the manifests)",
+          reader str,
+          option,
+          long "module",
+          metavar "MODULE"
         ]
   mutationDriverSettingSuitePkgs <-
     many $

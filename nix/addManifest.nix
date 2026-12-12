@@ -32,6 +32,11 @@
   # compile-time error.  Off by default (it costs compile time on every
   # instrumented build); sydtest's own example check turns it on so its example
   # modules act as regression tests for plugin codegen.
+, optimisationFlags ? [ "-O0" ] # GHC flags that set how far the instrumented library
+  # is optimised.  Passed after the package's own flags, so they win over an
+  # '-O2' it asks for.  Optimising with full laziness on floats mutation sites
+  # out of the functions they are in, into top-level thunks evaluated once per
+  # process, so a flag set that optimises needs '-fno-full-laziness'.
 }:
 pkg: # the Haskell package derivation to wrap
 
@@ -70,16 +75,13 @@ in
     "--ghc-option=-package=sydtest-mutation-plugin"
   ] ++ (if coreLint then [ "--ghc-option=-dcore-lint" ] else [ ]);
   configureFlags = (old.configureFlags or [ ]) ++ configConfigureFlags
-    # Disable optimization so GHC doesn't spend superlinear time/memory
-    # simplifying the nested ifMutation case expressions the plugin generates.
-    #
-    # The explicit -O0 is not redundant. A package whose own configureFlags
-    # carry '--ghc-options=-O2' (sydtest's overlay does this for every package
-    # in this repo) passes that straight through to GHC after Cabal's own
-    # optimisation flag, so --disable-optimization alone is silently
-    # overridden and the instrumented build is optimised after all. Passing
-    # -O0 last makes the intent hold whatever the package asked for.
-    ++ [ "--disable-optimization" "--ghc-option=-O0" ]
+    # A package whose own configureFlags carry '--ghc-options=-O2' (sydtest's
+    # overlay does this for every package in this repo) passes that straight
+    # through to GHC after Cabal's own optimisation flag, so
+    # --disable-optimization alone is silently overridden.  Passing the
+    # optimisation flags last makes them hold whatever the package asked for.
+    ++ [ "--disable-optimization" ]
+    ++ map (flag: "--ghc-option=${flag}") optimisationFlags
     # Override the default -j16 -A64M that Nix injects: use single-threaded
     # compilation with a small allocation area, and cap the heap.
     ++ [

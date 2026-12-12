@@ -25,7 +25,8 @@
 # and as uncovered if no spec covered it.
 #
 # What the caller must say, because nothing here reads the .cabal files:
-# the source directories, the test suite's main and its GHC options.  The
+# the source directories, the test suite's main and its GHC options, and the
+# directories of files the tests read.  The
 # Haskell dependencies are taken from the packages' Nix derivations.
 
 { name
@@ -260,8 +261,10 @@ let
     map (s: s.exe.manifest) (builtins.attrValues perSpec)
     ++ builtins.attrValues unreachedManifests;
 
-  # One outcome per mutation id: the best any spec gave it, in the order the
-  # list below gives, and 'uncovered' for a mutation that no spec reached.
+  # One outcome per mutation id, from every spec that ran it: a failed control
+  # anywhere, because it makes that spec's verdicts unsound, otherwise the
+  # most detecting outcome any spec gave it, and 'uncovered' for a mutation
+  # that no spec reached.
   aggregate = pkgs.runCommand "${name}-mutation-per-spec"
     {
       nativeBuildInputs = [ pkgs.jq ];
@@ -284,4 +287,6 @@ let
     cat "$out/tallies.json"
   '';
 in
+assert lib.assertMsg (testResourceDirs == [ ] || testPackageRoot != null)
+  "mutationCheckPerSpec: testResourceDirs are relative to testPackageRoot, which is not given.";
 aggregate

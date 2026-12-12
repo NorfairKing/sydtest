@@ -13,7 +13,7 @@ module Test.Syd.Mutation.Plugin
   )
 where
 
-import Control.Monad (forM_)
+import Control.Monad (forM_, when)
 import Control.Monad.IO.Class (liftIO)
 import Data.Data (Data, cast, gmapQ)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
@@ -358,6 +358,11 @@ mutationTypeCheckAction opts ms tcGblEnv = do
   if "Paths_" `isPrefixOf` mn || mn `elem` exceptions || skipInstrumentation
     then pure tcGblEnv
     else do
+      when (gopt Opt_FullLaziness (ms_hspp_opts ms)) $
+        addErrAt (moduleStartSpan ms) $
+          mkTcRnUnknownMessage $
+            mkPlainError noHints $
+              text (renderFullLazinessError mn)
       let annEnv = tcg_ann_env tcGblEnv
       let modAnns = findAnns deserializeWithData annEnv (ModuleTarget (tcg_mod tcGblEnv)) :: [String]
       let moduleDisables = parseModuleMutationAnns modAnns
@@ -433,3 +438,21 @@ writeModuleManifest dir mn groups = do
   let manifest = MutationManifest groups
   writeManifestFile dir mn manifest
   writeManifestTxtFile dir mn manifest
+
+-- | Why a module compiled with full laziness on is refused.
+--
+-- Full laziness floats an instrumented site that does not depend on its
+-- function's arguments out into a top-level thunk, which is evaluated once
+-- per process.
+-- Mutation runs are unaffected, as each runs in a process of its own, but
+-- coverage is gathered per test within one process, so every test after the
+-- first to reach such a site would look like it does not cover it.
+-- The result is mutations that survive or go uncovered for no fault of the
+-- tests, which is worse than refusing to build.
+renderFullLazinessError :: String -> String
+renderFullLazinessError mn =
+  unlines
+    [ "sydtest-mutation-plugin: " ++ mn ++ " is compiled with full laziness on, which -O1 and -O2 turn on.",
+      "Full laziness floats mutation sites into top-level thunks, so coverage would be recorded for only the first test to reach each one.",
+      "Compile instrumented code with -O0, or add -fno-full-laziness."
+    ]

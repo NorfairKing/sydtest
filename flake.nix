@@ -68,7 +68,7 @@
       checks.${system} = {
         release = haskellPackages.sydtestRelease;
         mutation-manifest-example = pkgs.callPackage ./nix/mutationManifestCheck.nix { inherit haskellPackages; };
-        mutation-dead-disable = pkgs.callPackage ./nix/deadDisableCheck.nix { inherit haskellPackages; };
+        mutation-plugin-rejections = pkgs.callPackage ./nix/pluginRejectionsCheck.nix { inherit haskellPackages; };
       } // (import ./nix/mutation-checks.nix {
         inherit haskellPackages;
       }) // {

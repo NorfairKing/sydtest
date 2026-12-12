@@ -10,6 +10,10 @@
   Requires `sydtest-mutation-runtime >= 0.3`.
 * `Test.Syd.Mutation.Plugin.Runtime` exports `MutationKey` instead of
   `MutationId`.
+* A module compiled with full laziness on, as `-O1` and `-O2` do without
+  `-fno-full-laziness`, is refused: full laziness floats mutation sites into
+  top-level thunks, which would record coverage for only the first test to
+  reach each one.
 
 ## [0.5.2.0] - 2026-12-04
 

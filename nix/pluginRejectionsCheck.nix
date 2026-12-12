@@ -1,7 +1,8 @@
 { haskellPackages, runCommand, lib }:
 
-# Compile check: the mutation plugin must reject a disable annotation that
-# disables nothing, and must accept one that disables something.
+# Compile check: the mutation plugin must reject what it promises to reject (a
+# disable annotation that disables nothing, a module compiled with full
+# laziness on), and must accept the corresponding modules that are fine.
 #
 # Why this needs compiling at all. The decision behind each of these errors is
 # unit-tested in the plugin's own test suite ('deadDisables',
@@ -11,6 +12,8 @@
 # example package cannot carry a dead annotation, because a dead annotation
 # fails to compile there too. So these modules live here, outside any
 # component, and a compiler is the only thing that can judge them.
+# The full-laziness refusal reads the flags GHC compiles a module with, which
+# likewise exist only in a real compilation.
 #
 # Why 'ghc -c' and not the GHC API from a test. Running GHC in-process would
 # need the project's package databases (the plugin injects an import of its
@@ -19,7 +22,7 @@
 # surface to keep working across GHC upgrades, on top of the plugin's own.
 # 'ghc -c' is stable across both.
 #
-# Each module in test_resources/dead-disable is its own derivation, so they
+# Each module in test_resources/plugin-rejections is its own derivation, so they
 # compile in parallel and a failure names the module. A module with a
 # companion '.expected' file must fail to compile with that text in the
 # output; a module without one must compile. Both directions matter: the
@@ -28,7 +31,7 @@
 let
   ghc = haskellPackages.ghcWithPackages (p: [ p.sydtest-mutation-plugin ]);
 
-  resources = ../sydtest-mutation-plugin/test_resources/dead-disable;
+  resources = ../sydtest-mutation-plugin/test_resources/plugin-rejections;
 
   pluginFlags = lib.concatStringsSep " " [
     "-fplugin=Test.Syd.Mutation.Plugin"
@@ -68,14 +71,14 @@ let
         if expected == null
         then ''
           if [ "$compiled" = no ]; then
-            echo "FAIL: ${name} must compile: every annotation in it disables something."
+            echo "FAIL: ${name} must compile."
             exit 1
           fi
           echo "PASS: ${name} compiled, as it should"
         ''
         else ''
           if [ "$compiled" = yes ]; then
-            echo "FAIL: ${name} compiled, but its annotation disables nothing and must be rejected."
+            echo "FAIL: ${name} compiled, but must be rejected."
             exit 1
           fi
           # A pattern file whose only line is blank matches any rejection at
@@ -93,7 +96,7 @@ let
           echo "PASS: ${name} was rejected, as it should be"
         '';
     in
-    runCommand "dead-disable-${name}"
+    runCommand "plugin-rejection-${name}"
       {
         nativeBuildInputs = [ ghc ];
       } ''
@@ -109,11 +112,11 @@ let
 
 in
 assert lib.assertMsg (strayExpectations == [ ])
-  "dead-disable expectations with no module of their own: ${lib.concatStringsSep ", " strayExpectations}";
-runCommand "mutation-dead-disable" { } ''
+  "plugin-rejections expectations with no module of their own: ${lib.concatStringsSep ", " strayExpectations}";
+runCommand "mutation-plugin-rejections" { } ''
   # Naming each module's derivation is what depends on it, and so what makes
   # this fail when any of them does.
   ${lib.concatMapStringsSep "\n" (check: "echo ${check}") (map compileCheck moduleNames)}
-  echo "PASS: the plugin rejects every dead disable annotation and accepts every live one"
+  echo "PASS: the plugin rejects every module it should and accepts every other one"
   touch $out
 ''

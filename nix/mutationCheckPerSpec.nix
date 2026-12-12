@@ -97,9 +97,9 @@ let
     overrides = moduleOverrides;
   };
 
-  # The spec's source tree: its closure's files and the suite's main, laid
-  # out by module name under one directory.
-  sourceOf = specModule: closure:
+  # A source tree of a closure's files, laid out by module name under one
+  # directory, with the suite's main when 'withMain' says so.
+  sourceOf = drvName: closure: withMain:
     let
       copied = lib.mapAttrsToList
         (_: m: {
@@ -109,9 +109,9 @@ let
         closure;
       main = builtins.path { path = specDir + "/${testMain}"; name = testMain; };
     in
-    pkgs.runCommand "${name}-source-${specModule}" { } ''
+    pkgs.runCommand "${name}-source-${drvName}" { } ''
       mkdir -p "$out"
-      cp ${main} "$out/${testMain}"
+      ${lib.optionalString withMain ''cp ${main} "$out/${testMain}"''}
       ${lib.concatMapStringsSep "\n" (c: ''
         mkdir -p "$out/$(dirname ${c.relativeFile})"
         cp ${c.storePath} "$out/${c.relativeFile}"
@@ -121,31 +121,68 @@ let
   configFlag = lib.optionalString (configFile != null)
     "-fplugin-opt=Test.Syd.Mutation.Plugin:--config-file=${configFile}";
 
+  # Compiling a source tree with the plugin, instrumenting only the library's
+  # modules and writing their manifest to $MUTATION_PLUGIN_MANIFEST_DIR.
+  compileInstrumented = closure: source: ''
+    # A module the import reading missed must fail to compile, which it only
+    # does if no package provides it.
+    for pkg in ${lib.escapeShellArgs compiledFromSource}; do
+      if ghc-pkg describe "$pkg" > /dev/null 2>&1; then
+        echo "$pkg is in the package set, probably through a dependency, so a module missing from the source would be taken from it."
+        exit 1
+      fi
+    done
+    cp -r ${source} src
+    chmod -R u+w src
+    mkdir -p "$MUTATION_PLUGIN_MANIFEST_DIR"
+    ghc --make -O0 -outputdir build -isrc \
+      -fplugin=Test.Syd.Mutation.Plugin \
+      -plugin-package=sydtest-mutation-plugin \
+      -package=sydtest-mutation-plugin \
+      ${configFlag} \
+      "-fplugin-opt=Test.Syd.Mutation.Plugin:--exceptions=${lib.concatStringsSep "," (notLibrary closure)}" \
+  '';
+
+  # The modules the plugin must leave alone: everything but the library's,
+  # including the suite's main, which is always called Main.
+  notLibrary = closure: [ "Main" ] ++ builtins.filter (m: !(builtins.elem m libraryModules)) (builtins.attrNames closure);
+
   # The suite's main compiled from one spec's source, installed where the
   # driver looks for a package's test suites, with the plugin's manifest of
   # the library modules it instrumented.
   exeOf = specModule: closure: source:
-    let
-      notLibrary = builtins.filter (m: !(builtins.elem m libraryModules)) (builtins.attrNames closure);
-    in
     pkgs.runCommand "${name}-exe-${specModule}"
       {
         outputs = [ "out" "manifest" ];
         nativeBuildInputs = [ ghc haskellPackages.sydtest-discover ];
       } ''
-      cp -r ${source} src
-      chmod -R u+w src
-      mkdir -p "$manifest" "$out/test"
       export MUTATION_PLUGIN_MANIFEST_DIR="$manifest"
-      ghc --make -O0 -outputdir build -isrc \
-        -fplugin=Test.Syd.Mutation.Plugin \
-        -plugin-package=sydtest-mutation-plugin \
-        -package=sydtest-mutation-plugin \
-        ${configFlag} \
-        "-fplugin-opt=Test.Syd.Mutation.Plugin:--exceptions=${lib.concatStringsSep "," notLibrary}" \
+      mkdir -p "$out/test"
+      ${compileInstrumented closure source} \
         ${lib.escapeShellArgs testGhcOptions} \
         "src/${testMain}" -o "$out/test/${suiteName}"
     '';
+
+  # The manifest of a library module that no spec imports: every mutation in
+  # it is uncovered, and this says which mutations those are.  Built from the
+  # module's own closure, so it reruns only when that changes.
+  unreachedManifestOf = moduleName:
+    let
+      closure = haskellImportClosure {
+        sourceDirs = librarySourceDirs;
+        roots = [ moduleName ];
+        overrides = moduleOverrides;
+      };
+      source = sourceOf moduleName closure false;
+    in
+    pkgs.runCommand "${name}-manifest-${moduleName}" { nativeBuildInputs = [ ghc ]; } ''
+      export MUTATION_PLUGIN_MANIFEST_DIR="$out"
+      ${compileInstrumented closure source} \
+        -no-link "src/${closure.${moduleName}.relativeFile}"
+    '';
+
+  # Tools the tests spawn while they run, such as a database server.
+  testToolDepends = (pkgs.haskell.lib.doCheck haskellPackages.${testPackage}).getCabalDeps.testToolDepends or [ ];
 
   localeEnv = builtins.intersectAttrs { LANG = null; LOCALE_ARCHIVE = null; } driver;
 
@@ -165,6 +202,7 @@ let
   coverageOf = specModule: exe:
     pkgs.stdenv.mkDerivation (localeEnv // {
       name = "${name}-coverage-${specModule}";
+      nativeBuildInputs = testToolDepends;
       dontUnpack = true;
       dontInstall = true;
       buildPhase = ''
@@ -178,6 +216,7 @@ let
   reportOf = specModule: exe: coverage:
     pkgs.stdenv.mkDerivation (localeEnv // {
       name = "${name}-mutation-${specModule}";
+      nativeBuildInputs = testToolDepends;
       dontUnpack = true;
       dontInstall = true;
       buildPhase = ''
@@ -201,7 +240,7 @@ let
     then null
     else
       let
-        source = sourceOf specModule closure;
+        source = sourceOf specModule closure true;
         exe = exeOf specModule closure source;
         coverage = coverageOf specModule exe;
       in
@@ -210,19 +249,26 @@ let
         report = reportOf specModule exe coverage;
       }));
 
-  # Every mutation of the library, for the ones no spec reaches.
-  libraryManifest =
-    (haskellPackages.sydtest.addManifest { inherit configFile; } haskellPackages.${library}).manifest;
+  reachedModules = lib.unique (lib.concatMap (s: builtins.attrNames s.closure) (builtins.attrValues perSpec));
+  unreachedManifests = lib.genAttrs
+    (builtins.filter (m: !(builtins.elem m reachedModules)) libraryModules)
+    unreachedManifestOf;
+
+  # Every manifest of the library's modules: those the spec executables
+  # instrumented and those of the modules no spec reaches.
+  manifestDirs =
+    map (s: s.exe.manifest) (builtins.attrValues perSpec)
+    ++ builtins.attrValues unreachedManifests;
 
   # One outcome per mutation id: the best any spec gave it, in the order the
   # list below gives, and 'uncovered' for a mutation that no spec reached.
   aggregate = pkgs.runCommand "${name}-mutation-per-spec"
     {
       nativeBuildInputs = [ pkgs.jq ];
-      passthru = { inherit perSpec; };
+      passthru = { inherit perSpec unreachedManifests; };
     } ''
     mkdir -p "$out"
-    jq -s '[.[][][] | .id | join("/")] | unique' ${libraryManifest}/*.json > all-ids.json
+    jq -s '[.[][][] | .id | join("/")] | unique' ${lib.concatMapStringsSep " " (d: "${d}/*.json") manifestDirs} > all-ids.json
     jq -s --slurpfile all all-ids.json '
       def rank: {"killed": 0, "control_failed": 0, "timed_out": 1, "survived": 2,
                  "control_passed": 3, "skipped": 4, "uncovered": 5}[.];

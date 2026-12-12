@@ -20,8 +20,9 @@ let
 
   example = mutationCheckPerSpec exampleArgs;
 
-  # The specs whose report derivation an edit to these modules changes, which
-  # is what Nix would rerun for that edit.  An edit is simulated by appending
+  # The specs whose report derivation an edit to these modules changes, and the
+  # untested modules whose manifest derivation it changes, which is what Nix
+  # would rerun for that edit.  An edit is simulated by appending
   # a comment, so only evaluation is needed.
   rerunBy = editedModules:
     let
@@ -31,9 +32,13 @@ let
             (builtins.readFile (fileOf m) + "\n-- An edit.\n"));
       });
     in
-    builtins.attrNames (lib.filterAttrs
-      (spec: s: s.report.drvPath != (edited.perSpec.${spec}.report.drvPath or null))
-      example.perSpec);
+    builtins.attrNames
+      (lib.filterAttrs
+        (spec: s: s.report.drvPath != (edited.perSpec.${spec}.report.drvPath or null))
+        example.perSpec)
+    ++ map (m: "manifest of ${m}") (builtins.attrNames (lib.filterAttrs
+      (m: d: d.drvPath != (edited.unreachedManifests.${m}.drvPath or null))
+      example.unreachedManifests));
 
   # Where a module of the example lives.
   fileOf = m:
@@ -43,9 +48,63 @@ let
         (map (d: d + "/${rel}") (exampleArgs.librarySourceDirs ++ exampleArgs.testSourceDirs));
     in
     builtins.head found;
+  haskellImportClosure = import ./haskellImportClosure.nix { inherit lib; };
 in
 {
   mutation-per-spec-example = example;
+
+  # The import reading finds every form of import it claims to, and keeps the
+  # over-approximations it documents.
+  mutation-haskell-import-closure =
+    let
+      modules = {
+        Root = ''
+          {-# LANGUAGE PackageImports #-}
+          module Root (main) where
+
+          import A
+          import qualified B as BB
+          import {-# SOURCE #-} C
+          import safe D (d)
+          import "local" E
+          import F qualified as FF
+          import Data.List (sort)
+          #if 0
+          import G
+          #endif
+          {-
+          import H
+          -}
+          main :: IO ()
+          main = pure ()
+        '';
+        A = "module A where\nimport I\n";
+        B = "module B where\n";
+        C = "module C where\n";
+        D = "module D where\n";
+        E = "module E where\n";
+        F = "module F where\n";
+        G = "module G where\n";
+        H = "module H where\n";
+        I = "module I where\nimport A\n";
+        Unreached = "module Unreached where\n";
+      };
+      actual = builtins.attrNames (haskellImportClosure {
+        sourceDirs = [ ];
+        roots = [ "Root" ];
+        overrides = lib.mapAttrs (m: text: builtins.toFile "${m}.hs" text) modules;
+      });
+      expected = [ "A" "B" "C" "D" "E" "F" "G" "H" "I" "Root" ];
+    in
+    pkgs.runCommand "mutation-haskell-import-closure" { } (
+      if actual == expected then ''
+        echo "PASS: the import closure is [${toString actual}]"
+        touch "$out"
+      '' else ''
+        echo "FAIL: the import closure is [${toString actual}], expected [${toString expected}]"
+        exit 1
+      ''
+    );
 
   # Splitting per spec must not change any verdict.
   mutation-per-spec-consistency =
@@ -74,6 +133,18 @@ in
         "Example.CaseLib + Example.CaseLibSpec" = {
           actual = rerunBy [ "Example.CaseLib" "Example.CaseLibSpec" ];
           expected = [ "Example.CaseLibSpec" ];
+        };
+        # A test module that several specs share reruns all of them, which is
+        # what one big generators module does to every spec that uses it.
+        "Example.ExceptionLib + Example.Gen" = {
+          actual = rerunBy [ "Example.ExceptionLib" "Example.Gen" ];
+          expected = [ "Example.ExceptionLibSpec" "Example.FunctionExceptionLibSpec" ];
+        };
+        # A module no spec imports reruns only the build that lists its
+        # mutations as uncovered.
+        "Example.UntestedLib" = {
+          actual = rerunBy [ "Example.UntestedLib" ];
+          expected = [ "manifest of Example.UntestedLib" ];
         };
       };
       failures = lib.filterAttrs (_: c: c.actual != c.expected) cases;

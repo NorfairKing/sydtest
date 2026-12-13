@@ -31,6 +31,8 @@ library
       Test.Syd.Mutation.Driver.Coverage
       Test.Syd.Mutation.Driver.Diff
       Test.Syd.Mutation.Driver.DiffRun
+      Test.Syd.Mutation.Driver.Dynamic
+      Test.Syd.Mutation.Driver.Dynamic.Derivation
       Test.Syd.Mutation.Driver.Mutate
       Test.Syd.Mutation.Driver.OptParse
       Test.Syd.Mutation.Driver.SuitePkg
@@ -40,10 +42,13 @@ library
       src
   build-depends:
       Cabal >=3.14
+    , aeson
     , async
+    , autodocodec
     , base >=4.7 && <5
     , bytestring
     , containers
+    , cryptohash-sha256
     , directory
     , opt-env-conf >=0.10
     , path

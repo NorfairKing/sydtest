@@ -74,6 +74,9 @@
       }) // (import ./nix/perSpecChecks.nix {
         inherit pkgs haskellPackages;
         unsplitReport = self.checks.${system}.mutation-sydtest-mutation-example.report.sydtest-mutation-example;
+      }) // (import ./nix/perTestChecks.nix {
+        inherit pkgs haskellPackages;
+        unsplitReport = self.checks.${system}.mutation-sydtest-mutation-example.report.sydtest-mutation-example;
       }) // {
         shell = self.devShells.${system}.default;
         pre-commit = pre-commit-hooks.lib.${system}.run {

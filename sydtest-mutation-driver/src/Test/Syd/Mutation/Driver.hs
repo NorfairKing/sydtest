@@ -46,12 +46,14 @@ import Test.Syd.Mutation.Driver.AssertScore (runAssertScore)
 import Test.Syd.Mutation.Driver.Components (runInstallComponents, runListComponents)
 import Test.Syd.Mutation.Driver.Coverage (runCoverageMode)
 import Test.Syd.Mutation.Driver.DiffRun (runDiff)
+import Test.Syd.Mutation.Driver.Dynamic (runAggregate, runMutateOne, runPlanCoverage, runPlanMutations)
 import Test.Syd.Mutation.Driver.Mutate (runMutationMode)
 import Test.Syd.Mutation.Driver.OptParse
 import Test.Syd.Mutation.Driver.SuitePkg (walkSuitePkgs)
 import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationManifest (..), MutationRecord (..), readManifestDir)
 import Test.Syd.Mutation.Runtime (renderMutationId)
 import Test.Syd.Mutation.TestBaselineMap (writeTestBaselineMapDir)
+import Test.Syd.Mutation.TestId (TestId)
 
 -- | Top-level entry point: parse the dispatch and run the chosen
 -- subcommand.  The default subcommand is @run@, which runs both mutation
@@ -70,6 +72,16 @@ sydMutationDriver = do
       runAssertScore assertNoneUncovered reportDir mOutDir
     DispatchCoverage settings -> runCoverage settings
     DispatchDiff settings -> runDiff settings
+    DispatchPlanCoverage configFile outFile -> runPlanCoverage configFile outFile
+    DispatchPlanMutations configFile outFile -> runPlanMutations configFile outFile
+    DispatchMutateOne MutateOneSettings {..} ->
+      runMutateOne
+        mutateOneSettingTask
+        mutateOneSettingSuitePkg
+        mutateOneSettingChildMemLimit
+        mutateOneSettingAfter
+        mutateOneSettingOutDir
+    DispatchAggregate configFile outDir -> runAggregate configFile outDir
 
 -- | Run the mutation phase of one instrumented library against pre-computed
 -- coverage.
@@ -198,6 +210,7 @@ runCoverage CoverageSettings {..} = do
         coverageSettingCoverageJobs
         coverageSettingCoverageRetry
         coverageSettingFailFast
+        (if null coverageSettingTests then Nothing else Just coverageSettingTests)
     )
     (Map.toAscList suites)
   hFlush stdout
@@ -210,9 +223,10 @@ runOneSuiteCoverage ::
   Maybe Word ->
   Word ->
   Bool ->
+  Maybe [TestId] ->
   (Text, SuiteConfig) ->
   IO ()
-runOneSuiteCoverage manifests augmentedManifestDir coverageJobs coverageRetry failFast (suiteName, SuiteConfig {suiteConfigExe, suiteConfigResourceDir}) =
+runOneSuiteCoverage manifests augmentedManifestDir coverageJobs coverageRetry failFast mOnlyTests (suiteName, SuiteConfig {suiteConfigExe, suiteConfigResourceDir}) =
   withMaybeCurrentDir suiteConfigResourceDir $
     runCoverageMode
       failFast
@@ -222,6 +236,7 @@ runOneSuiteCoverage manifests augmentedManifestDir coverageJobs coverageRetry fa
       coverageRetry
       suiteName
       suiteConfigExe
+      mOnlyTests
 
 -- | Bracket-style @cd@ into the given directory for the duration of the
 -- action.  Restores the original working directory afterward.

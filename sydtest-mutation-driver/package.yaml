@@ -19,6 +19,9 @@ library:
   source-dirs: src
   dependencies:
   - Cabal >=3.14
+  - aeson
+  - autodocodec
+  - cryptohash-sha256
   - async
   - bytestring
   - containers

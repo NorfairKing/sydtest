@@ -13,6 +13,7 @@
 -- otherwise it is a survivor (or timed-out).
 module Test.Syd.Mutation.Driver.Mutate
   ( runMutationMode,
+    mutationRunReportOf,
     writeChildTask,
     scheduleGroups,
     UnknownCoveringSuite (..),
@@ -183,6 +184,35 @@ emitMutationProgress startedVar debug total record =
       (unlinesChunks (renderMutationProgressEvent debug index total (MutationProgressEvent record)))
     pure index
 
+-- | The report of a run's outcomes, with their tallies.
+mutationRunReportOf :: [MutationGroupReport] -> MutationRunReport
+mutationRunReportOf groupReports =
+  let OutcomeTally
+        { tallyKilled = killed,
+          tallySurvived = survived,
+          tallyTimedOut = timedOut,
+          tallyUncovered = uncovered,
+          tallySkipped = skipped,
+          tallyControlPassed = controlPassed,
+          tallyControlFailed = controlFailed
+        } = tallyGroups groupReports
+   in MutationRunReport
+        { mutationRunReportMutations =
+            MutationTally
+              { mutationTallyKilled = killed,
+                mutationTallySurvived = survived,
+                mutationTallyTimedOut = timedOut,
+                mutationTallyUncovered = uncovered,
+                mutationTallySkipped = skipped
+              },
+          mutationRunReportControls =
+            ControlTally
+              { controlTallyPassed = controlPassed,
+                controlTallyFailed = controlFailed
+              },
+          mutationRunReportGroups = groupReports
+        }
+
 -- | Parent process: read @manifest-augmented.json@ and spawn one child
 -- subprocess per mutation per suite that covers it.
 --
@@ -294,32 +324,7 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
         [ MutationGroupReport (map resultToOutcome (reverse (Map.findWithDefault [] gix finalGroupResults)))
         | gix <- [0 .. length groups - 1]
         ]
-      OutcomeTally
-        { tallyKilled = killed,
-          tallySurvived = survived,
-          tallyTimedOut = timedOut,
-          tallyUncovered = uncovered,
-          tallySkipped = skipped,
-          tallyControlPassed = controlPassed,
-          tallyControlFailed = controlFailed
-        } = tallyGroups groupReports
-      jsonReport =
-        MutationRunReport
-          { mutationRunReportMutations =
-              MutationTally
-                { mutationTallyKilled = killed,
-                  mutationTallySurvived = survived,
-                  mutationTallyTimedOut = timedOut,
-                  mutationTallyUncovered = uncovered,
-                  mutationTallySkipped = skipped
-                },
-            mutationRunReportControls =
-              ControlTally
-                { controlTallyPassed = controlPassed,
-                  controlTallyFailed = controlFailed
-                },
-            mutationRunReportGroups = groupReports
-          }
+  let jsonReport = mutationRunReportOf groupReports
   writeMutationRunReport outDir jsonReport
   -- Render the report once and write report.txt alongside report.json
   -- in the out dir.  Done here (rather than in 'runDriver') so that a

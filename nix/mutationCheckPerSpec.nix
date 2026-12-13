@@ -356,7 +356,7 @@ let
   aggregate = pkgs.runCommand "${name}-mutation-per-spec"
     (contentAddressed // {
       nativeBuildInputs = [ pkgs.jq ];
-      passthru = { inherit closures perSpec unreachedManifest; };
+      passthru = { inherit closures perSpec unreachedManifest resources testToolDepends localeEnv; };
     }) ''
     mkdir -p "$out"
     find ${lib.concatStringsSep " " manifestDirs} -name '*.json' -print0 \

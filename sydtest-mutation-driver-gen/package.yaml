@@ -34,7 +34,12 @@ tests:
     - -rtsopts
     - -with-rtsopts=-N
     dependencies:
+    - QuickCheck
+    - aeson
     - bytestring
+    - cryptohash-sha256
+    - genvalidity-bytestring
+    - genvalidity-sydtest-aeson
     - containers
     - genvalidity-sydtest
     - path

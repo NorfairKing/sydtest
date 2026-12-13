@@ -21,6 +21,7 @@ extra-source-files:
     test_resources/diff-run/empty-selection.golden
     test_resources/diff-run/one-survivor-fail.golden
     test_resources/diff-run/one-uncovered-fail.golden
+    test_resources/dynamic/derivation.json
 
 source-repository head
   type: git
@@ -51,6 +52,8 @@ test-suite sydtest-mutation-driver-gen-test
       Test.Syd.Mutation.Driver.CoverageSpec
       Test.Syd.Mutation.Driver.DiffRunSpec
       Test.Syd.Mutation.Driver.DiffSpec
+      Test.Syd.Mutation.Driver.Dynamic.DerivationSpec
+      Test.Syd.Mutation.Driver.DynamicSpec
       Test.Syd.Mutation.Driver.MutateSpec
       Test.Syd.Mutation.Driver.OptParseSpec
       Test.Syd.Mutation.Driver.SuitePkgSpec
@@ -61,10 +64,15 @@ test-suite sydtest-mutation-driver-gen-test
   build-tool-depends:
       sydtest-discover:sydtest-discover
   build-depends:
-      base >=4.7 && <5
+      QuickCheck
+    , aeson
+    , base >=4.7 && <5
     , bytestring
     , containers
+    , cryptohash-sha256
+    , genvalidity-bytestring
     , genvalidity-sydtest
+    , genvalidity-sydtest-aeson
     , path
     , path-io
     , safe-coloured-text

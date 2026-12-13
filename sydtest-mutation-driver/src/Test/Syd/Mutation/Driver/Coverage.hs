@@ -12,6 +12,8 @@
 -- merges the results into @manifest-augmented.json@.
 module Test.Syd.Mutation.Driver.Coverage
   ( runCoverageMode,
+    listSuiteTestIds,
+    buildAugmentedManifest,
     annotateRecord,
     controlCoveringTests,
     controlCoveringTestLimit,
@@ -98,8 +100,10 @@ runCoverageMode ::
   Text ->
   -- | Path to the suite executable to invoke as a coverage child.
   Path Abs File ->
+  -- | The tests to run, when not every test of the suite.
+  Maybe [TestId] ->
   IO ()
-runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteName childExe = do
+runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteName childExe mOnlyTests = do
   -- LineBuffering on stderr so our writes hit the fd at line boundaries,
   -- not when the buffer happens to fill. Coverage children inherit this
   -- fd and write to it directly (bypassing our Handle's MVar lock); if
@@ -122,7 +126,7 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
       keyIndex <- case mutationKeyIndex mutationKey allRecords of
         Right index -> pure index
         Left collision -> die (renderMutationKeyCollision collision)
-      leafIds <- listSuiteTestIds childExe
+      leafIds <- maybe (listSuiteTestIds childExe) pure mOnlyTests
       let total = length leafIds
       if total == 0
         then do
@@ -147,7 +151,7 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
               TestCoverageMap coverageMap = mconcat coverageMaps
               TestBaselineMap baselineMap = mconcat baselineMaps
               mutationCoverage = invertCoverageMap (Map.map (keysToIds keyIndex) coverageMap)
-          let newAugmented = buildAugmentedManifest mutationCoverage baselineMap allRecords
+          let newAugmented = buildAugmentedManifest suiteName mutationCoverage baselineMap allRecords
           existing <- readAugmentedManifestFileIfExists augDir
           let augmented = case existing of
                 Nothing -> newAugmented
@@ -261,13 +265,24 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
             ]
           ]
 
-    buildAugmentedManifest mutationCoverage baselineMap (MutationManifest mgroups) =
-      AugmentedManifest
-        [ AugmentedMutationGroup augmented
-        | MutationGroup recs <- mgroups,
-          let augmented = concatMap (annotateRecord suiteName mutationCoverage baselineMap) recs,
-          not (null augmented)
-        ]
+-- | The augmented manifest of one suite's coverage: every mutation of the
+-- manifest, with the tests of that suite that cover it and its budget.
+buildAugmentedManifest ::
+  -- | The name of the suite whose coverage this is.
+  Text ->
+  -- | Which tests cover each mutation.
+  Map.Map MutationId (Set.Set TestId) ->
+  -- | What each test cost on its own.
+  Map.Map TestId Word ->
+  MutationManifest ->
+  AugmentedManifest
+buildAugmentedManifest suiteName mutationCoverage baselineMap (MutationManifest mgroups) =
+  AugmentedManifest
+    [ AugmentedMutationGroup augmented
+    | MutationGroup recs <- mgroups,
+      let augmented = concatMap (annotateRecord suiteName mutationCoverage baselineMap) recs,
+      not (null augmented)
+    ]
 
 -- | How many covering tests a control mutation is checked against.
 --

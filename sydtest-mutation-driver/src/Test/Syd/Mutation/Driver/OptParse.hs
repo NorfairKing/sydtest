@@ -28,13 +28,18 @@ module Test.Syd.Mutation.Driver.OptParse
     DiffSettings (..),
     DiffSource (..),
     defaultBaseBranch,
+
+    -- * 'mutate-one' subcommand
+    MutateOneSettings (..),
   )
 where
 
+import qualified Data.Text as T
 import GHC.Generics (Generic)
 import OptEnvConf
 import Path
 import Paths_sydtest_mutation_driver (version)
+import Test.Syd.Mutation.TestId (TestId, parseTestIdFilterArg)
 
 -- | Configuration for one sydtest test suite executable that the driver
 -- spawns as a coverage child and as a mutation child.  The driver builds
@@ -141,7 +146,10 @@ data CoverageSettings = CoverageSettings
     coverageSettingCoverageJobs :: !(Maybe Word),
     coverageSettingCoverageRetry :: !Word,
     coverageSettingAugmentedManifestDir :: !(Path Abs Dir),
-    coverageSettingFailFast :: !Bool
+    coverageSettingFailFast :: !Bool,
+    -- | The tests to gather coverage of, instead of every test of each
+    -- suite.  Empty means every test.
+    coverageSettingTests :: ![TestId]
   }
   deriving (Show, Eq, Generic)
 
@@ -308,6 +316,16 @@ coverageSettingsParser = do
         long "fail-fast",
         value defaultFailFast
       ]
+  coverageSettingTests <-
+    many $
+      setting
+        [ help "Gather coverage of only this test, by the id the suite lists it under, instead of every test (may be repeated)",
+          reader $ eitherReader $ \s ->
+            maybe (Left ("unparseable test id: " ++ s)) Right (parseTestIdFilterArg (T.pack s)),
+          option,
+          long "test",
+          metavar "TEST_ID"
+        ]
   pure CoverageSettings {..}
 
 -- | CLI parser for the @diff@ subcommand.
@@ -494,7 +512,105 @@ data Dispatch
     -- a diff, using the cached augmented manifest and cached per-suite test
     -- location listings.  No coverage phase; no compilation.
     DispatchDiff !DiffSettings
+  | -- | Add a coverage derivation per test, and the derivation that plans
+    -- the mutations from their output; write that one to the given file.
+    -- Runs inside a Nix build with @recursive-nix@.
+    DispatchPlanCoverage
+      -- | Configuration.
+      !(Path Abs File)
+      -- | Where to write the derivation.
+      !(Path Abs File)
+  | -- | Add a derivation per mutation to run, and the aggregate; write the
+    -- aggregate's derivation to the given file.  Runs inside a Nix build
+    -- with @recursive-nix@.
+    DispatchPlanMutations
+      -- | Configuration.
+      !(Path Abs File)
+      -- | Where to write the derivation.
+      !(Path Abs File)
+  | -- | Run one mutation of a group, after the one before it.
+    DispatchMutateOne !MutateOneSettings
+  | -- | Combine the reports of single mutations into one verdict each.
+    DispatchAggregate
+      -- | Configuration.
+      !(Path Abs File)
+      -- | Output directory.
+      !(Path Abs Dir)
   deriving (Show, Eq, Generic)
+
+-- | Settings for the @mutate-one@ subcommand.
+data MutateOneSettings = MutateOneSettings
+  { -- | The mutation and the baselines of its covering tests.
+    mutateOneSettingTask :: !(Path Abs File),
+    mutateOneSettingSuitePkg :: !SuitePkgSpec,
+    mutateOneSettingChildMemLimit :: !(Maybe String),
+    -- | The output of the @mutate-one@ run of the mutation before this one in
+    -- its group, if any.
+    mutateOneSettingAfter :: !(Maybe (Path Abs Dir)),
+    mutateOneSettingOutDir :: !(Path Abs Dir)
+  }
+  deriving (Show, Eq, Generic)
+
+mutateOneSettingsParser :: Parser MutateOneSettings
+mutateOneSettingsParser = do
+  mutateOneSettingTask <-
+    filePathSetting
+      [ help "The mutation to run, with the baselines of its covering tests",
+        option,
+        long "task",
+        metavar "FILE"
+      ]
+  mutateOneSettingSuitePkg <-
+    setting
+      [ help "Test-package: PNAME=BUILT_TEST_PKG_ROOT=RESOURCE_DIR",
+        reader $ eitherReader parseSuitePkgSpec,
+        option,
+        long "suite-pkg",
+        metavar "PNAME=ROOT=RESOURCE_DIR"
+      ]
+  mutateOneSettingChildMemLimit <-
+    optional $
+      setting
+        [ help "RTS heap cap for the mutation child, e.g. 4g",
+          reader str,
+          option,
+          long "child-mem-limit",
+          metavar "LIMIT"
+        ]
+  mutateOneSettingAfter <-
+    optional $
+      directoryPathSetting
+        [ help "Output of the run of the mutation before this one in its group",
+          option,
+          long "after",
+          metavar "DIR"
+        ]
+  mutateOneSettingOutDir <-
+    directoryPathSetting
+      [ help "Output directory for report.json",
+        option,
+        long "out-dir",
+        metavar "DIR"
+      ]
+  pure MutateOneSettings {..}
+
+configFileSetting :: Parser (Path Abs File)
+configFileSetting =
+  filePathSetting
+    [ help "Configuration, as JSON",
+      option,
+      long "config",
+      metavar "FILE"
+    ]
+
+derivationOutSetting :: Parser (Path Abs File)
+derivationOutSetting =
+  filePathSetting
+    [ help "Where to write the derivation that this adds last",
+      option,
+      long "out",
+      metavar "FILE"
+    ]
 
 dispatchParser :: Parser Dispatch
 dispatchParser =
@@ -538,6 +654,25 @@ dispatchParser =
       command "diff" "Run only the mutations implied by a diff, against cached coverage" $
         withoutConfig $
           DispatchDiff <$> diffSettingsParser,
+      command "plan-coverage" "Add a coverage derivation per test, inside a recursive-nix build" $
+        withoutConfig $
+          DispatchPlanCoverage <$> configFileSetting <*> derivationOutSetting,
+      command "plan-mutations" "Add a derivation per mutation to run, inside a recursive-nix build" $
+        withoutConfig $
+          DispatchPlanMutations <$> configFileSetting <*> derivationOutSetting,
+      command "mutate-one" "Run one mutation of a group, after the one before it" $
+        withoutConfig $
+          DispatchMutateOne <$> mutateOneSettingsParser,
+      command "aggregate" "Combine the reports of single mutations into one verdict each" $
+        withoutConfig $
+          DispatchAggregate
+            <$> configFileSetting
+            <*> directoryPathSetting
+              [ help "Output directory for outcomes.json and tallies.json",
+                option,
+                long "out-dir",
+                metavar "DIR"
+              ],
       defaultCommand "run"
     ]
 

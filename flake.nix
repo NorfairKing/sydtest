@@ -71,6 +71,9 @@
         mutation-dead-disable = pkgs.callPackage ./nix/deadDisableCheck.nix { inherit haskellPackages; };
       } // (import ./nix/mutation-checks.nix {
         inherit haskellPackages;
+      }) // (import ./nix/perSpecChecks.nix {
+        inherit pkgs haskellPackages;
+        unsplitReport = self.checks.${system}.mutation-sydtest-mutation-example.report.sydtest-mutation-example;
       }) // {
         shell = self.devShells.${system}.default;
         pre-commit = pre-commit-hooks.lib.${system}.run {

@@ -1,0 +1,259 @@
+[
+  [
+    {
+      "binding": "versionString",
+      "col_end": 36,
+      "col_start": 17,
+      "context_after": [],
+      "context_before": [
+        "isGreeting s = s == greeting",
+        "",
+        "versionString :: String"
+      ],
+      "end_line": 24,
+      "id": [
+        "Example.FileLib",
+        "ConstEmptyList",
+        "24",
+        "17",
+        "36",
+        "1"
+      ],
+      "line": 24,
+      "module": "Example.FileLib",
+      "mutated_lines": [
+        "versionString = []"
+      ],
+      "operator": "ConstEmptyList",
+      "original": "e",
+      "replacement": "[]",
+      "source_file": "src/Example/FileLib.hs",
+      "source_lines": [
+        "versionString = showVersion version"
+      ]
+    }
+  ],
+  [
+    {
+      "binding": "versionString",
+      "col_end": 36,
+      "col_start": 17,
+      "context_after": [],
+      "context_before": [
+        "isGreeting s = s == greeting",
+        "",
+        "versionString :: String"
+      ],
+      "end_line": 24,
+      "id": [
+        "Example.FileLib",
+        "Control",
+        "24",
+        "17",
+        "36",
+        "0"
+      ],
+      "line": 24,
+      "module": "Example.FileLib",
+      "mutated_lines": [
+        "versionString = showVersion version"
+      ],
+      "operator": "Control",
+      "original": "no-op",
+      "replacement": "no-op",
+      "source_file": "src/Example/FileLib.hs",
+      "source_lines": [
+        "versionString = showVersion version"
+      ]
+    }
+  ],
+  [],
+  [
+    {
+      "binding": "isGreeting",
+      "col_end": 17,
+      "col_start": 16,
+      "context_after": [
+        "",
+        "versionString :: String",
+        "versionString = showVersion version"
+      ],
+      "context_before": [
+        "   )",
+        "",
+        "isGreeting :: String -> Bool"
+      ],
+      "end_line": 21,
+      "id": [
+        "Example.FileLib",
+        "ConstEmptyList",
+        "21",
+        "16",
+        "17",
+        "1"
+      ],
+      "line": 21,
+      "module": "Example.FileLib",
+      "mutated_lines": [
+        "isGreeting s = [] == greeting"
+      ],
+      "operator": "ConstEmptyList",
+      "original": "e",
+      "replacement": "[]",
+      "source_file": "src/Example/FileLib.hs",
+      "source_lines": [
+        "isGreeting s = s == greeting"
+      ]
+    }
+  ],
+  [
+    {
+      "binding": "isGreeting",
+      "col_end": 29,
+      "col_start": 21,
+      "context_after": [
+        "",
+        "versionString :: String",
+        "versionString = showVersion version"
+      ],
+      "context_before": [
+        "   )",
+        "",
+        "isGreeting :: String -> Bool"
+      ],
+      "end_line": 21,
+      "id": [
+        "Example.FileLib",
+        "ConstEmptyList",
+        "21",
+        "21",
+        "29",
+        "1"
+      ],
+      "line": 21,
+      "module": "Example.FileLib",
+      "mutated_lines": [
+        "isGreeting s = s == []"
+      ],
+      "operator": "ConstEmptyList",
+      "original": "e",
+      "replacement": "[]",
+      "source_file": "src/Example/FileLib.hs",
+      "source_lines": [
+        "isGreeting s = s == greeting"
+      ]
+    }
+  ],
+  [
+    {
+      "binding": "isGreeting",
+      "col_end": 29,
+      "col_start": 16,
+      "context_after": [
+        "",
+        "versionString :: String",
+        "versionString = showVersion version"
+      ],
+      "context_before": [
+        "   )",
+        "",
+        "isGreeting :: String -> Bool"
+      ],
+      "end_line": 21,
+      "id": [
+        "Example.FileLib",
+        "ConstBool",
+        "21",
+        "16",
+        "29",
+        "1"
+      ],
+      "line": 21,
+      "module": "Example.FileLib",
+      "mutated_lines": [
+        "isGreeting s = True"
+      ],
+      "operator": "ConstBool",
+      "original": "e",
+      "replacement": "True",
+      "source_file": "src/Example/FileLib.hs",
+      "source_lines": [
+        "isGreeting s = s == greeting"
+      ]
+    },
+    {
+      "binding": "isGreeting",
+      "col_end": 29,
+      "col_start": 16,
+      "context_after": [
+        "",
+        "versionString :: String",
+        "versionString = showVersion version"
+      ],
+      "context_before": [
+        "   )",
+        "",
+        "isGreeting :: String -> Bool"
+      ],
+      "end_line": 21,
+      "id": [
+        "Example.FileLib",
+        "ConstBool",
+        "21",
+        "16",
+        "29",
+        "2"
+      ],
+      "line": 21,
+      "module": "Example.FileLib",
+      "mutated_lines": [
+        "isGreeting s = False"
+      ],
+      "operator": "ConstBool",
+      "original": "e",
+      "replacement": "False",
+      "source_file": "src/Example/FileLib.hs",
+      "source_lines": [
+        "isGreeting s = s == greeting"
+      ]
+    }
+  ],
+  [
+    {
+      "binding": "isGreeting",
+      "col_end": 29,
+      "col_start": 16,
+      "context_after": [
+        "",
+        "versionString :: String",
+        "versionString = showVersion version"
+      ],
+      "context_before": [
+        "   )",
+        "",
+        "isGreeting :: String -> Bool"
+      ],
+      "end_line": 21,
+      "id": [
+        "Example.FileLib",
+        "Negate",
+        "21",
+        "16",
+        "29",
+        "1"
+      ],
+      "line": 21,
+      "module": "Example.FileLib",
+      "mutated_lines": [
+        "isGreeting s = not (s == greeting)"
+      ],
+      "operator": "Negate",
+      "original": "e",
+      "replacement": "not (e)",
+      "source_file": "src/Example/FileLib.hs",
+      "source_lines": [
+        "isGreeting s = s == greeting"
+      ]
+    }
+  ]
+]

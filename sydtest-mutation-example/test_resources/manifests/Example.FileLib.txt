@@ -1,0 +1,72 @@
+[36m# Example.FileLib[m
+7 mutations in 7 groups
+
+ConstEmptyList at src/Example/FileLib.hs:24:17-36 #1
+[36m@@ -21,4 +21,4 @@[m
+ isGreeting s = s == greeting
+ 
+ versionString :: String
+[31m-[m[31mversionString = [m[1;91ms[m[1;91mh[m[1;91mo[m[1;91mw[m[1;91mVersi[m[1;91mon version[m
+[32m+[m[32mversionString = [m[1;92m[][m
+
+Control at src/Example/FileLib.hs:24:17-36 #0
+[36m@@ -21,4 +21,4 @@[m
+ isGreeting s = s == greeting
+ 
+ versionString :: String
+ versionString = showVersion version
+
+ConstEmptyList at src/Example/FileLib.hs:21:16-17 #1
+[36m@@ -18,7 +18,7 @@[m
+    )
+ 
+ isGreeting :: String -> Bool
+[31m-[m[31misGreeting s = [m[1;91ms[m[31m == greeting[m
+[32m+[m[32misGreeting s = [m[1;92m[[m[1;92m][m[32m == greeting[m
+ 
+ versionString :: String
+ versionString = showVersion version
+
+ConstEmptyList at src/Example/FileLib.hs:21:21-29 #1
+[36m@@ -18,7 +18,7 @@[m
+    )
+ 
+ isGreeting :: String -> Bool
+[31m-[m[31misGreeting s = s == [m[1;91mg[m[1;91mr[m[1;91me[m[1;91met[m[1;91mi[m[1;91mng[m
+[32m+[m[32misGreeting s = s == [m[1;92m[][m
+ 
+ versionString :: String
+ versionString = showVersion version
+
+ConstBool at src/Example/FileLib.hs:21:16-29 #1
+[36m@@ -18,7 +18,7 @@[m
+    )
+ 
+ isGreeting :: String -> Bool
+[31m-[m[31misGreeting s =[m[41m [m[1;91ms[m[31m [m[1;91m=[m[1;91m= g[m[31mr[m[1;91me[m[31me[m[1;91mt[m[1;91ming[m
+[32m+[m[32misGreeting s =[m[32m [m[1;92mT[m[32mr[m[1;92mu[m[32me[m
+ 
+ versionString :: String
+ versionString = showVersion version
+
+ConstBool at src/Example/FileLib.hs:21:16-29 #2
+[36m@@ -18,7 +18,7 @@[m
+    )
+ 
+ isGreeting :: String -> Bool
+[31m-[m[31misGreeting s = [m[31ms[m[41m [m[1;91m== [m[1;91mgr[m[1;91me[m[31me[m[1;91mt[m[1;91ming[m
+[32m+[m[32misGreeting s = [m[1;92mF[m[1;92ma[m[1;92ml[m[32ms[m[32me[m
+ 
+ versionString :: String
+ versionString = showVersion version
+
+Negate at src/Example/FileLib.hs:21:16-29 #1
+[36m@@ -18,7 +18,7 @@[m
+    )
+ 
+ isGreeting :: String -> Bool
+[31m-[m[31misGreeting s =[m[31m [m[31ms == greeting[m
+[32m+[m[32misGreeting s =[m[42m [m[1;92mn[m[1;92mo[m[1;92mt[m[32m [m[1;92m([m[32ms == greeting[m[1;92m)[m
+ 
+ versionString :: String
+ versionString = showVersion version

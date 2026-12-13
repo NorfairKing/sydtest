@@ -14,6 +14,8 @@ maintainer:     syd@cs-syd.eu
 license:        OtherLicense
 license-file:   LICENSE.md
 build-type:     Simple
+extra-source-files:
+    data/greeting.txt
 
 source-repository head
   type: git
@@ -29,6 +31,7 @@ library
       Example.DoLib
       Example.ElideCallLib
       Example.ExceptionLib
+      Example.FileLib
       Example.FunctionExceptionLib
       Example.IgnoreLib
       Example.Lib
@@ -53,4 +56,5 @@ library
       base >=4.7 && <5
     , containers
     , mtl ==2.*
+    , template-haskell
   default-language: Haskell2010

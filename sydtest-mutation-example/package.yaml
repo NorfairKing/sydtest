@@ -7,6 +7,9 @@ author: "Tom Sydney Kerckhove"
 maintainer: "syd@cs-syd.eu"
 category: Testing
 
+extra-source-files:
+- data/greeting.txt
+
 dependencies:
 - base >= 4.7 && < 5
 
@@ -17,4 +20,5 @@ library:
   dependencies:
   - containers
   - mtl >= 2 && < 3
+  - template-haskell
 

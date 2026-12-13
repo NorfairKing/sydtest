@@ -3,6 +3,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE TupleSections #-}
 
 -- | The @per-spec-aggregate@ subcommand: one outcome per mutation from the
 -- reports of a mutation check that was split per spec module, and the same
@@ -32,8 +33,6 @@ import qualified Data.ByteString.Lazy.Char8 as LB8
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
-import Data.Set (Set)
-import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as T
 import GHC.Generics (Generic)
@@ -126,11 +125,21 @@ outcomeMutationId =
     OutcomeControlPassed r -> r
     OutcomeControlFailed c -> controlFailedMutationRecord c
 
--- | One outcome for each of the given mutations, from every report that ran
--- it, and uncovered for a mutation that no report mentions: no spec imports
--- its module.
-aggregateOutcomes :: Set MutationId -> [MutationRunReport] -> Map MutationId AggregateOutcome
-aggregateOutcomes allIds reports =
+-- | One outcome for each mutation of the given groups, each in the order the
+-- unsplit run tries them, decided as the unsplit run would decide it.
+--
+-- A mutation's outcome is the most decisive of every report that ran it, and
+-- uncovered when no report did: no spec imports its module, or none of their
+-- tests reaches it.
+-- The unsplit run stops trying a group's mutations at the first that survives
+-- or is uncovered, and reports the rest as skipped, so that is what happens
+-- here to the combined outcomes.
+-- That only gives the unsplit run's answer if every spec tried every mutation
+-- of a group: a spec that stops after a mutation it does not kill says
+-- nothing about the next, which another spec's tests may not reach but its
+-- own would kill.
+aggregateOutcomes :: [[MutationId]] -> [MutationRunReport] -> Map MutationId AggregateOutcome
+aggregateOutcomes groups reports =
   let reached =
         Map.fromListWith
           mostDecisive
@@ -139,7 +148,32 @@ aggregateOutcomes allIds reports =
             MutationGroupReport outcomes <- mutationRunReportGroups report,
             o <- outcomes
           ]
-   in Map.fromSet (\i -> fromMaybe AggregateUncovered (Map.lookup i reached)) allIds
+      combined i = fromMaybe AggregateUncovered (Map.lookup i reached)
+      inGroup :: [MutationId] -> [(MutationId, AggregateOutcome)]
+      inGroup = \case
+        [] -> []
+        i : rest ->
+          let o = combined i
+           in (i, o)
+                : if stopsGroup o
+                  then map (,AggregateSkipped) rest
+                  else inGroup rest
+   in Map.fromList (concatMap inGroup groups)
+
+-- | Whether the unsplit run stops trying a group's mutations after one with
+-- this outcome.
+--
+-- [check:all sydtest/src/Test/Syd/MutationMode/Common.hs] The unsplit run
+-- decides which outcomes stop a group there; keep this the same.
+stopsGroup :: AggregateOutcome -> Bool
+stopsGroup = \case
+  AggregateSurvived -> True
+  AggregateUncovered -> True
+  AggregateKilled -> False
+  AggregateTimedOut -> False
+  AggregateSkipped -> False
+  AggregateControlPassed -> False
+  AggregateControlFailed -> False
 
 -- | How many mutations had each outcome, leaving out outcomes that none had.
 outcomeTallies :: Map MutationId AggregateOutcome -> Map AggregateOutcome Word
@@ -210,7 +244,7 @@ expectReport plan presence = case (plan, presence) of
 runPerSpecAggregate :: PerSpecAggregateSettings -> IO ()
 runPerSpecAggregate PerSpecAggregateSettings {..} = do
   manifests <- mapM readManifestDir perSpecAggregateSettingManifests
-  let allIds = Set.fromList [mutRecId r | MutationManifest groups <- manifests, MutationGroup rs <- groups, r <- rs]
+  let groups = [map mutRecId rs | MutationManifest manifestGroups <- manifests, MutationGroup rs <- manifestGroups]
   reportDirs <- fmap concat $ forM perSpecAggregateSettingSpecs $ \SpecReport {..} -> do
     plan <- readClosurePlan specReportClosure
     present <- doesFileExist (specReportDir </> [relfile|report.json|])
@@ -219,7 +253,7 @@ runPerSpecAggregate PerSpecAggregateSettings {..} = do
       Right ReadReport -> pure [specReportDir]
       Right NoReportToRead -> pure []
   reports <- mapM readMutationRunReport reportDirs
-  let outcomes = aggregateOutcomes allIds reports
+  let outcomes = aggregateOutcomes groups reports
   let tallies = talliesJSON (outcomeTallies outcomes)
   ensureDir perSpecAggregateSettingOutDir
   LB.writeFile (fromAbsFile (perSpecAggregateSettingOutDir </> [relfile|outcomes.json|])) (outcomesJSON outcomes)

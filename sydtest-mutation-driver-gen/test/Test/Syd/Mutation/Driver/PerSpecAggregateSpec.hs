@@ -61,12 +61,12 @@ spec = do
 
   describe "aggregateOutcomes" $ do
     it "has an outcome for exactly the given mutations" $
-      forAllValid $ \ids ->
+      forAllValid $ \groups ->
         forAllValid $ \reports ->
-          Map.keysSet (aggregateOutcomes ids reports) `shouldBe` ids
+          Map.keysSet (aggregateOutcomes groups reports) `shouldBe` Set.fromList (concat groups)
     it "combines the specs' outcomes, and makes a mutation that no spec ran uncovered" $
       aggregateOutcomes
-        (Set.fromList [mutationA, mutationB, mutationC])
+        [[mutationA], [mutationB], [mutationC]]
         [ reportOf [OutcomeKilled (recordOf mutationA), OutcomeSurvived (SurvivedMutation (recordOf mutationB) Nothing)],
           reportOf [OutcomeSurvived (SurvivedMutation (recordOf mutationA) Nothing)]
         ]
@@ -74,6 +74,32 @@ spec = do
           [ (mutationA, AggregateKilled),
             (mutationB, AggregateSurvived),
             (mutationC, AggregateUncovered)
+          ]
+    it "runs on through a group when another spec kills what one spec does not, as the whole suite would" $
+      aggregateOutcomes
+        [[mutationA, mutationB]]
+        [ reportOf [OutcomeSurvived (SurvivedMutation (recordOf mutationA) Nothing), OutcomeKilled (recordOf mutationB)],
+          reportOf [OutcomeKilled (recordOf mutationA), OutcomeSurvived (SurvivedMutation (recordOf mutationB) Nothing)]
+        ]
+        `shouldBe` Map.fromList
+          [ (mutationA, AggregateKilled),
+            (mutationB, AggregateKilled)
+          ]
+    it "skips the rest of a group after a survivor, as the unsplit run does" $
+      aggregateOutcomes
+        [[mutationA, mutationB]]
+        [reportOf [OutcomeSurvived (SurvivedMutation (recordOf mutationA) Nothing), OutcomeKilled (recordOf mutationB)]]
+        `shouldBe` Map.fromList
+          [ (mutationA, AggregateSurvived),
+            (mutationB, AggregateSkipped)
+          ]
+    it "skips the rest of a group after an uncovered mutation, as the unsplit run does" $
+      aggregateOutcomes
+        [[mutationC, mutationA]]
+        [reportOf [OutcomeKilled (recordOf mutationA)]]
+        `shouldBe` Map.fromList
+          [ (mutationC, AggregateUncovered),
+            (mutationA, AggregateSkipped)
           ]
 
   describe "outcomesJSON" $

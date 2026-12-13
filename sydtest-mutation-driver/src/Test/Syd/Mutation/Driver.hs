@@ -40,6 +40,7 @@ import Test.Syd.Mutation.AugmentedManifest
     filterAugmentedManifestByIds,
     readAndUnionBaselineDirs,
     readAndUnionCoverageDirs,
+    readAugmentedManifestFile,
     runSoundness,
     writeAugmentedManifestFile,
   )
@@ -110,18 +111,20 @@ runPerSpecReport PerSpecReportSettings {..} = do
               coverageSettingAugmentedManifestDir = coverageDir </> [reldir|augmented|],
               coverageSettingFailFast = False
             }
-        runDriver
-          MutationDriverSettings
-            { mutationDriverSettingManifests = [perSpecReportSettingManifestDir],
-              mutationDriverSettingSuitePkgs = [suitePkg],
-              mutationDriverSettingCoverageDirs = [coverageDir],
-              mutationDriverSettingChildMemLimit = perSpecReportSettingChildMemLimit,
-              mutationDriverSettingMutationJobs = Nothing,
-              mutationDriverSettingAugmentedManifestDir = workDir </> [reldir|augmented|],
-              mutationDriverSettingOutDir = perSpecReportSettingOutDir,
-              mutationDriverSettingFailFast = False,
-              mutationDriverSettingDebug = False
-            }
+        let augmentedDir = workDir </> [reldir|augmented|]
+        prepareAugmentedFromCoverageDirs [perSpecReportSettingManifestDir] [coverageDir] augmentedDir
+        -- Every mutation of a group is tried, rather than stopping at the
+        -- first this spec does not kill: another spec may kill that one, and
+        -- then the whole suite would go on to the next.  per-spec-aggregate
+        -- decides the group as the whole suite would.
+        AugmentedManifest groups <- readAugmentedManifestFile augmentedDir
+        writeAugmentedManifestFile augmentedDir (AugmentedManifest [AugmentedMutationGroup [r] | AugmentedMutationGroup rs <- groups, r <- rs])
+        suites <- walkSuitePkgs [suitePkg]
+        report <- runMutationMode False False augmentedDir perSpecReportSettingOutDir perSpecReportSettingChildMemLimit Nothing suites
+        -- As in 'runDriver': a run that failed a control leaves no report.
+        case runSoundness report of
+          RunUnsound -> exitWith (ExitFailure 1)
+          RunSound -> pure ()
 
 -- | Run the mutation phase of one instrumented library against pre-computed
 -- coverage.

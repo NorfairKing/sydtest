@@ -92,9 +92,13 @@ let
   libraryModules = lib.concatMap modulesUnder librarySourceDirs;
   specModules = builtins.filter (lib.hasSuffix "Spec") (modulesUnder specDir);
 
-  closureOf = specModule: haskellImportClosure {
+  closureOf = specModule: suiteClosure [ specModule ];
+  suiteClosure = haskellImportClosure {
     sourceDirs = librarySourceDirs ++ testSourceDirs;
-    roots = [ specModule ];
+    overrides = moduleOverrides;
+  };
+  libraryClosure = haskellImportClosure {
+    sourceDirs = librarySourceDirs;
     overrides = moduleOverrides;
   };
 
@@ -169,11 +173,7 @@ let
   # module's own closure, so it reruns only when that changes.
   unreachedManifestOf = moduleName:
     let
-      closure = haskellImportClosure {
-        sourceDirs = librarySourceDirs;
-        roots = [ moduleName ];
-        overrides = moduleOverrides;
-      };
+      closure = libraryClosure [ moduleName ];
       source = sourceOf moduleName closure false;
     in
     pkgs.runCommand "${name}-manifest-${moduleName}" { nativeBuildInputs = [ ghc ]; } ''

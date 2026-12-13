@@ -89,11 +89,11 @@ in
         I = "module I where\nimport A\n";
         Unreached = "module Unreached where\n";
       };
-      actual = builtins.attrNames (haskellImportClosure {
-        sourceDirs = [ ];
-        roots = [ "Root" ];
-        overrides = lib.mapAttrs (m: text: builtins.toFile "${m}.hs" text) modules;
-      });
+      actual = builtins.attrNames (haskellImportClosure
+        {
+          sourceDirs = [ ];
+          overrides = lib.mapAttrs (m: text: builtins.toFile "${m}.hs" text) modules;
+        } [ "Root" ]);
       expected = [ "A" "B" "C" "D" "E" "F" "G" "H" "I" "Root" ];
     in
     pkgs.runCommand "mutation-haskell-import-closure" { } (

@@ -125,6 +125,49 @@ spec = do
       parseDependencyMakefile "build/A.o src/lib/A.hs\n"
         `shouldBe` Left "Not a dependency rule: \"build/A.o src/lib/A.hs\""
 
+  describe "combineDependencyGraphs" $ do
+    let libraryNode imports =
+          ModuleNode
+            { moduleNodeFiles = Set.singleton (SourceFile LibrarySide [relfile|src/A.hs|]),
+              moduleNodeImports = Set.fromList (map ModuleName imports)
+            }
+        testNode =
+          ModuleNode
+            { moduleNodeFiles = Set.singleton (SourceFile TestSide [relfile|test/ASpec.hs|]),
+              moduleNodeImports = Set.singleton (ModuleName "A")
+            }
+        ownsSide side _ node = all ((== side) . sourceFileSide) (moduleNodeFiles node)
+    it "takes each module from the run of the component it belongs to, whatever other runs found for it" $
+      combineDependencyGraphs
+        [ (ownsSide LibrarySide, ModuleGraph (Map.fromList [(ModuleName "A", libraryNode ["B"])])),
+          ( ownsSide TestSide,
+            ModuleGraph
+              ( Map.fromList
+                  [ (ModuleName "A", libraryNode ["C"]),
+                    (ModuleName "ASpec", testNode)
+                  ]
+              )
+          )
+        ]
+        `shouldBe` Right
+          ( ModuleGraph
+              ( Map.fromList
+                  [ (ModuleName "A", libraryNode ["B"]),
+                    (ModuleName "ASpec", testNode)
+                  ]
+              )
+          )
+    it "fails when a module belongs to no component" $
+      combineDependencyGraphs
+        [(ownsSide LibrarySide, ModuleGraph (Map.fromList [(ModuleName "ASpec", testNode)]))]
+        `shouldBe` Left "Module \"ASpec\" belongs to no component."
+    it "fails when a module belongs to two components" $
+      combineDependencyGraphs
+        [ (ownsSide LibrarySide, ModuleGraph (Map.fromList [(ModuleName "A", libraryNode [])])),
+          (\_ _ -> True, ModuleGraph (Map.fromList [(ModuleName "A", libraryNode [])]))
+        ]
+        `shouldBe` Left "Module \"A\" belongs to more than one component."
+
   describe "moduleClosure" $ do
     it "contains its roots" $
       forAllValid $ \graph ->

@@ -10,12 +10,10 @@ let
   exampleArgs = {
     name = "per-spec-example";
     library = "sydtest-mutation-example";
-    librarySourceDirs = [ ../sydtest-mutation-example/src ];
+    libraryDir = ../sydtest-mutation-example;
     testPackage = "sydtest-mutation-example-gen";
-    testSourceDirs = [ ../sydtest-mutation-example-gen/src ../sydtest-mutation-example-gen/test ];
-    specDir = ../sydtest-mutation-example-gen/test;
+    testPackageDir = ../sydtest-mutation-example-gen;
     configFile = ../nix/mutation.yaml;
-    testPackageRoot = ../sydtest-mutation-example-gen;
   };
 
   example = mutationCheckPerSpec exampleArgs;
@@ -34,7 +32,7 @@ let
     let
       rel = builtins.replaceStrings [ "." ] [ "/" ] m + ".hs";
       found = builtins.filter builtins.pathExists
-        (map (d: d + "/${rel}") (exampleArgs.librarySourceDirs ++ exampleArgs.testSourceDirs));
+        (map (d: d + "/${rel}") [ ../sydtest-mutation-example/src ../sydtest-mutation-example-gen/src ../sydtest-mutation-example-gen/test ]);
     in
     builtins.head found;
 
@@ -95,16 +93,18 @@ in
   # the closures are built, but it only builds what each edit reruns.
   mutation-per-spec-reruns =
     let
+      # Specs are named by their file in the test package.
+      specFile = m: "test/${builtins.replaceStrings [ "." ] [ "/" ] m}.hs";
       cases = {
         "Example.Lib + Example.LibSpec" = {
           edited = [ "Example.Lib" "Example.LibSpec" ];
-          reruns = [ "Example.LibSpec" ];
-          changes = [ "Example.LibSpec" ];
+          reruns = map specFile [ "Example.LibSpec" ];
+          changes = map specFile [ "Example.LibSpec" ];
         };
         "Example.CaseLib + Example.CaseLibSpec" = {
           edited = [ "Example.CaseLib" "Example.CaseLibSpec" ];
-          reruns = [ "Example.CaseLibSpec" ];
-          changes = [ "Example.CaseLibSpec" ];
+          reruns = map specFile [ "Example.CaseLibSpec" ];
+          changes = map specFile [ "Example.CaseLibSpec" ];
         };
         # A test module that several specs share reruns all of them, which is
         # what one big generators module does to every spec that uses it.
@@ -113,7 +113,7 @@ in
         # runs are cut off.
         "Example.ExceptionLib + Example.Gen" = {
           edited = [ "Example.ExceptionLib" "Example.Gen" ];
-          reruns = [ "Example.ExceptionLibSpec" "Example.FunctionExceptionLibSpec" ];
+          reruns = map specFile [ "Example.ExceptionLibSpec" "Example.FunctionExceptionLibSpec" ];
           changes = [ ];
         };
         # A module no spec imports reruns only the build that lists its

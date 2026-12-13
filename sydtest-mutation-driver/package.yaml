@@ -20,10 +20,12 @@ library:
   dependencies:
   - Cabal >=3.14
   - async
+  - aeson
   - autodocodec
   - bytestring
   - containers
   - directory
+  - filepath
   - opt-env-conf >=0.10
   - path
   - path-io

@@ -2,7 +2,6 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE RecordWildCards #-}
 
 -- | Command-line option parsing for the @sydtest-mutation-driver@
@@ -32,13 +31,23 @@ module Test.Syd.Mutation.Driver.OptParse
 
     -- * 'per-spec-closures' subcommand
     PerSpecClosuresSettings (..),
+    PackageSource (..),
+    parsePackageSource,
     SpecOutput (..),
     parseSpecOutput,
     ModuleOverride (..),
     parseModuleOverride,
 
+    -- * 'per-spec-build' subcommand
+    PerSpecBuildSettings (..),
+
+    -- * 'per-spec-report' subcommand
+    PerSpecReportSettings (..),
+
     -- * 'per-spec-aggregate' subcommand
     PerSpecAggregateSettings (..),
+    SpecReport (..),
+    parseSpecReport,
   )
 where
 
@@ -433,42 +442,53 @@ diffSourceParser = do
 
 -- | Settings for the @per-spec-closures@ subcommand.
 data PerSpecClosuresSettings = PerSpecClosuresSettings
-  { -- | Directories of the library's modules.
-    -- When two provide the same file, the first one wins.
-    perSpecClosuresSettingLibraryDirs :: ![Path Abs Dir],
-    -- | Directories the test suite's modules may come from, including the
-    -- test package's own library.
-    -- When two provide the same file, the first one wins.
-    perSpecClosuresSettingTestDirs :: ![Path Abs Dir],
-    -- | The suite's main, relative to the test directory that holds it.
-    perSpecClosuresSettingTestMain :: !(Path Rel File),
+  { -- | The package whose library is tested.
+    perSpecClosuresSettingLibrary :: !PackageSource,
+    -- | The package holding the test suite.
+    perSpecClosuresSettingTestPackage :: !PackageSource,
+    -- | The test suite, when the test package has more than one.
+    perSpecClosuresSettingTestSuite :: !(Maybe String),
     perSpecClosuresSettingSpecs :: ![SpecOutput],
     -- | Where the closure of the library modules that no spec imports goes.
     perSpecClosuresSettingUnreachedOutDir :: !(Path Abs Dir),
     -- | Where the module graph goes, for looking into what was found.
     perSpecClosuresSettingGraphOutDir :: !(Path Abs Dir),
-    perSpecClosuresSettingModuleOverrides :: ![ModuleOverride],
-    -- | Packages whose modules come from the source directories, and so must
-    -- not be in the compiler's package set.
-    perSpecClosuresSettingCompiledFromSource :: ![String]
+    perSpecClosuresSettingModuleOverrides :: ![ModuleOverride]
   }
   deriving (Show, Eq, Generic)
 
--- | A spec module and where its closure goes.
+-- | A package, by name and the directory that holds its @.cabal@ file.
+data PackageSource = PackageSource
+  { packageSourceName :: !String,
+    packageSourceDir :: !(Path Abs Dir)
+  }
+  deriving (Show, Eq, Generic)
+
+-- | Parse a @NAME=DIR@ package source.
+parsePackageSource :: String -> Either String PackageSource
+parsePackageSource s = case break (== '=') s of
+  (n, '=' : d) | not (null n) -> do
+    packageSourceDir <- maybe (Left (unwords ["Not an absolute directory:", show d])) Right (parseAbsDir d)
+    pure PackageSource {packageSourceName = n, packageSourceDir = packageSourceDir}
+  _ -> Left (unwords ["Expected NAME=DIR, got:", show s])
+
+-- | A file of the test package that may be a spec, and where its closure
+-- goes.
 data SpecOutput = SpecOutput
-  { specOutputModule :: !ModuleName,
+  { -- | Relative to the test package's directory.
+    specOutputFile :: !(Path Rel File),
     specOutputDir :: !(Path Abs Dir)
   }
   deriving (Show, Eq, Generic)
 
--- | Parse a @MODULE=DIR@ spec output.
+-- | Parse a @FILE=DIR@ spec output.
 parseSpecOutput :: String -> Either String SpecOutput
 parseSpecOutput s = case break (== '=') s of
-  (m, '=' : d) -> do
-    specOutputModule <- parseModuleName (T.pack m)
+  (f, '=' : d) -> do
+    specOutputFile <- maybe (Left (unwords ["Not a relative file:", show f])) Right (parseRelFile f)
     specOutputDir <- maybe (Left (unwords ["Not an absolute directory:", show d])) Right (parseAbsDir d)
     pure SpecOutput {..}
-  _ -> Left (unwords ["Expected MODULE=DIR, got:", show s])
+  _ -> Left (unwords ["Expected FILE=DIR, got:", show s])
 
 -- | A file to use instead of a module's source, to see what an edit to that
 -- module would rerun without making the edit.
@@ -487,52 +507,98 @@ parseModuleOverride s = case break (== '=') s of
     pure ModuleOverride {..}
   _ -> Left (unwords ["Expected MODULE=FILE, got:", show s])
 
+-- | Settings for the @per-spec-build@ subcommand.
+data PerSpecBuildSettings = PerSpecBuildSettings
+  { -- | A closure that @per-spec-closures@ wrote.
+    perSpecBuildSettingClosure :: !(Path Abs Dir),
+    -- | Where the test suite goes, as @test/<suite>@, when the closure has
+    -- one to link.
+    perSpecBuildSettingOutDir :: !(Maybe (Path Abs Dir)),
+    -- | Where the mutation plugin writes its manifest of the modules it
+    -- instrumented.
+    perSpecBuildSettingManifestDir :: !(Path Abs Dir),
+    -- | The mutation plugin's configuration file.
+    perSpecBuildSettingPluginConfig :: !(Maybe (Path Abs File))
+  }
+  deriving (Show, Eq, Generic)
+
+-- | Settings for the @per-spec-report@ subcommand.
+data PerSpecReportSettings = PerSpecReportSettings
+  { perSpecReportSettingClosure :: !(Path Abs Dir),
+    -- | What @per-spec-build@ wrote for the closure.
+    perSpecReportSettingExe :: !(Path Abs Dir),
+    perSpecReportSettingManifestDir :: !(Path Abs Dir),
+    -- | The test package, which names the suite in the report.
+    perSpecReportSettingTestPackage :: !String,
+    perSpecReportSettingChildMemLimit :: !(Maybe String),
+    perSpecReportSettingOutDir :: !(Path Abs Dir)
+  }
+  deriving (Show, Eq, Generic)
+
 -- | Settings for the @per-spec-aggregate@ subcommand.
 data PerSpecAggregateSettings = PerSpecAggregateSettings
   { -- | Directories of mutation manifests, which together list every
     -- mutation of the library.
     perSpecAggregateSettingManifests :: ![Path Abs Dir],
-    -- | Report directories, one per spec.
-    perSpecAggregateSettingReports :: ![Path Abs Dir],
-    perSpecAggregateSettingOutDir :: !(Path Abs Dir)
+    -- | Every spec's closure, with its report.
+    perSpecAggregateSettingSpecs :: ![SpecReport],
+    perSpecAggregateSettingOutDir :: !(Path Abs Dir),
+    perSpecAggregateSettingAssertAllKilled :: !Bool,
+    perSpecAggregateSettingAssertNoneUncovered :: !Bool
   }
   deriving (Show, Eq, Generic)
 
+-- | A spec's closure and the report of running it.
+data SpecReport = SpecReport
+  { specReportClosure :: !(Path Abs Dir),
+    specReportDir :: !(Path Abs Dir)
+  }
+  deriving (Show, Eq, Generic)
+
+-- | Parse a @CLOSURE=REPORT@ spec report.
+parseSpecReport :: String -> Either String SpecReport
+parseSpecReport s = case break (== '=') s of
+  (c, '=' : r) -> do
+    specReportClosure <- maybe (Left (unwords ["Not an absolute directory:", show c])) Right (parseAbsDir c)
+    specReportDir <- maybe (Left (unwords ["Not an absolute directory:", show r])) Right (parseAbsDir r)
+    pure SpecReport {..}
+  _ -> Left (unwords ["Expected CLOSURE=REPORT, got:", show s])
+
 perSpecClosuresSettingsParser :: Parser PerSpecClosuresSettings
 perSpecClosuresSettingsParser = do
-  perSpecClosuresSettingLibraryDirs <-
-    many $
-      directoryPathSetting
-        [ help "Directory of the library's modules (may be repeated)",
-          option,
-          long "library-dir",
-          metavar "DIR"
-        ]
-  perSpecClosuresSettingTestDirs <-
-    many $
-      directoryPathSetting
-        [ help "Directory the test suite's modules may come from (may be repeated)",
-          option,
-          long "test-dir",
-          metavar "DIR"
-        ]
-  perSpecClosuresSettingTestMain <-
+  perSpecClosuresSettingLibrary <-
     setting
-      [ help "The test suite's main, relative to its test directory",
-        reader $ eitherReader $ \s -> maybe (Left (unwords ["Not a relative file:", show s])) Right (parseRelFile s),
+      [ help "The package whose library is tested, and its directory",
+        reader $ eitherReader parsePackageSource,
         option,
-        long "test-main",
-        metavar "FILE",
-        value [relfile|Spec.hs|]
+        long "library",
+        metavar "NAME=DIR"
       ]
+  perSpecClosuresSettingTestPackage <-
+    setting
+      [ help "The package holding the test suite, and its directory",
+        reader $ eitherReader parsePackageSource,
+        option,
+        long "test-package",
+        metavar "NAME=DIR"
+      ]
+  perSpecClosuresSettingTestSuite <-
+    optional $
+      setting
+        [ help "The test suite, when the test package has more than one",
+          reader str,
+          option,
+          long "test-suite",
+          metavar "NAME"
+        ]
   perSpecClosuresSettingSpecs <-
     many $
       setting
-        [ help "A spec module and the directory its closure goes to (may be repeated)",
+        [ help "A file of the test package that may be a spec, and the directory its closure goes to (may be repeated)",
           reader $ eitherReader parseSpecOutput,
           option,
           long "spec",
-          metavar "MODULE=DIR"
+          metavar "FILE=DIR"
         ]
   perSpecClosuresSettingUnreachedOutDir <-
     directoryPathSetting
@@ -555,16 +621,82 @@ perSpecClosuresSettingsParser = do
           long "override",
           metavar "MODULE=FILE"
         ]
-  perSpecClosuresSettingCompiledFromSource <-
-    many $
+  pure PerSpecClosuresSettings {..}
+
+perSpecBuildSettingsParser :: Parser PerSpecBuildSettings
+perSpecBuildSettingsParser = do
+  perSpecBuildSettingClosure <-
+    directoryPathSetting
+      [ help "The closure to build",
+        option,
+        long "closure"
+      ]
+  perSpecBuildSettingOutDir <-
+    optional $
+      directoryPathSetting
+        [ help "Directory the test suite goes to",
+          option,
+          long "out-dir"
+        ]
+  perSpecBuildSettingManifestDir <-
+    directoryPathSetting
+      [ help "Directory the mutation plugin writes its manifest to",
+        option,
+        long "manifest-dir"
+      ]
+  perSpecBuildSettingPluginConfig <-
+    optional $
+      filePathSetting
+        [ help "The mutation plugin's configuration file",
+          option,
+          long "plugin-config"
+        ]
+  pure PerSpecBuildSettings {..}
+
+perSpecReportSettingsParser :: Parser PerSpecReportSettings
+perSpecReportSettingsParser = do
+  perSpecReportSettingClosure <-
+    directoryPathSetting
+      [ help "The closure the test suite was built from",
+        option,
+        long "closure"
+      ]
+  perSpecReportSettingExe <-
+    directoryPathSetting
+      [ help "What per-spec-build wrote for the closure",
+        option,
+        long "exe"
+      ]
+  perSpecReportSettingManifestDir <-
+    directoryPathSetting
+      [ help "The manifest of the modules the test suite's build instrumented",
+        option,
+        long "manifest"
+      ]
+  perSpecReportSettingTestPackage <-
+    setting
+      [ help "The test package",
+        reader str,
+        option,
+        long "test-package",
+        metavar "NAME"
+      ]
+  perSpecReportSettingChildMemLimit <-
+    optional $
       setting
-        [ help "A package compiled from these sources, which must not be in the compiler's package set (may be repeated)",
+        [ help "RTS heap limit for each mutation child",
           reader str,
           option,
-          long "compiled-from-source",
-          metavar "PNAME"
+          long "child-mem-limit",
+          metavar "SIZE"
         ]
-  pure PerSpecClosuresSettings {..}
+  perSpecReportSettingOutDir <-
+    directoryPathSetting
+      [ help "Directory to write the report to",
+        option,
+        long "out-dir"
+      ]
+  pure PerSpecReportSettings {..}
 
 perSpecAggregateSettingsParser :: Parser PerSpecAggregateSettings
 perSpecAggregateSettingsParser = do
@@ -576,19 +708,32 @@ perSpecAggregateSettingsParser = do
           long "manifest",
           metavar "DIR"
         ]
-  perSpecAggregateSettingReports <-
+  perSpecAggregateSettingSpecs <-
     many $
-      directoryPathSetting
-        [ help "Report directory of one spec (may be repeated)",
+      setting
+        [ help "A spec's closure and its report directory (may be repeated)",
+          reader $ eitherReader parseSpecReport,
           option,
-          long "report",
-          metavar "DIR"
+          long "spec",
+          metavar "CLOSURE=REPORT"
         ]
   perSpecAggregateSettingOutDir <-
     directoryPathSetting
       [ help "Directory to write outcomes.json and tallies.json to",
         option,
         long "out-dir"
+      ]
+  perSpecAggregateSettingAssertAllKilled <-
+    yesNoSwitch
+      [ help "Fail when a mutation survived or a control failed, as the unsplit check does",
+        long "assert-all-killed",
+        value True
+      ]
+  perSpecAggregateSettingAssertNoneUncovered <-
+    yesNoSwitch
+      [ help "Also fail when a mutation is uncovered",
+        long "assert-none-uncovered",
+        value True
       ]
   pure PerSpecAggregateSettings {..}
 
@@ -671,6 +816,11 @@ data Dispatch
   | -- | Split a library and its test suite into one source tree per spec
     -- module, holding only the files of that spec's import closure.
     DispatchPerSpecClosures !PerSpecClosuresSettings
+  | -- | Compile one of those source trees, with the library's modules
+    -- instrumented.
+    DispatchPerSpecBuild !PerSpecBuildSettings
+  | -- | Gather coverage of, and run the mutations of, one spec's test suite.
+    DispatchPerSpecReport !PerSpecReportSettings
   | -- | Combine the reports of a mutation check split per spec into one
     -- outcome per mutation.
     DispatchPerSpecAggregate !PerSpecAggregateSettings
@@ -721,6 +871,12 @@ dispatchParser =
       command "per-spec-closures" "Split a library and its test suite into one source tree per spec module" $
         withoutConfig $
           DispatchPerSpecClosures <$> perSpecClosuresSettingsParser,
+      command "per-spec-build" "Compile one closure of a per-spec mutation check" $
+        withoutConfig $
+          DispatchPerSpecBuild <$> perSpecBuildSettingsParser,
+      command "per-spec-report" "Gather coverage of, and run the mutations of, one spec's test suite" $
+        withoutConfig $
+          DispatchPerSpecReport <$> perSpecReportSettingsParser,
       command "per-spec-aggregate" "Combine the reports of a per-spec mutation check into one outcome per mutation" $
         withoutConfig $
           DispatchPerSpecAggregate <$> perSpecAggregateSettingsParser,

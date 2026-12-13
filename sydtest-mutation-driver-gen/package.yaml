@@ -37,10 +37,13 @@ tests:
     - -rtsopts
     - -with-rtsopts=-N
     dependencies:
+    - Cabal
     - aeson
+    - autodocodec
     - bytestring
     - containers
     - genvalidity-sydtest
+    - genvalidity-sydtest-aeson
     - path
     - path-io
     - safe-coloured-text

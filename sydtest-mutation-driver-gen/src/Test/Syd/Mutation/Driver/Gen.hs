@@ -18,6 +18,7 @@ import Test.QuickCheck
 import Test.Syd.Mutation.Driver.ModuleGraph
 import Test.Syd.Mutation.Driver.OptParse
 import Test.Syd.Mutation.Driver.PerSpecAggregate (AggregateOutcome (..))
+import Test.Syd.Mutation.Driver.PerSpecPlan
 
 instance Validity SuiteConfig
 
@@ -82,21 +83,29 @@ instance GenValid ModuleGraph where
     pure (ModuleGraph (Map.fromList nodes))
   shrinkValid = shrinkValidStructurally
 
-instance Validity SpecOutput
+instance Validity ClosurePlan
 
-instance GenValid SpecOutput
+instance GenValid ClosurePlan
 
-instance Validity ModuleOverride
+instance Validity NothingToBuild
 
-instance GenValid ModuleOverride
+instance GenValid NothingToBuild
 
-instance Validity PerSpecClosuresSettings
+instance Validity BuildPlan
 
-instance GenValid PerSpecClosuresSettings
+instance GenValid BuildPlan
 
-instance Validity PerSpecAggregateSettings
+instance Validity UnitPlan
 
-instance GenValid PerSpecAggregateSettings
+instance GenValid UnitPlan
+
+instance Validity Instrumentation
+
+instance GenValid Instrumentation
+
+instance Validity ExecutablePlan
+
+instance GenValid ExecutablePlan
 
 instance Validity AggregateOutcome
 

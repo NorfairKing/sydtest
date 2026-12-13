@@ -17,8 +17,10 @@ import Test.Syd.Mutation.AugmentedManifest
     MutationTally (..),
     SurvivedMutation (..),
   )
+import Test.Syd.Mutation.Driver.AssertScore (AssertScoreResult (..))
 import Test.Syd.Mutation.Driver.Gen ()
 import Test.Syd.Mutation.Driver.PerSpecAggregate
+import Test.Syd.Mutation.Driver.PerSpecPlan (BuildPlan (..), ClosurePlan (..), NothingToBuild (..))
 import Test.Syd.Mutation.Runtime (MutationId (..))
 import Test.Syd.Validity
 
@@ -101,6 +103,60 @@ spec = do
                 )
             )
         )
+
+  describe "aggregateTallies" $
+    it "counts a mutation that timed out as killed, as the unsplit check does" $
+      aggregateTallies
+        ( Map.fromList
+            [ (mutationA, AggregateTimedOut),
+              (mutationB, AggregateControlPassed),
+              (mutationC, AggregateUncovered)
+            ]
+        )
+        `shouldBe` ( MutationTally
+                       { mutationTallyKilled = 1,
+                         mutationTallySurvived = 0,
+                         mutationTallyTimedOut = 1,
+                         mutationTallyUncovered = 1,
+                         mutationTallySkipped = 0
+                       },
+                     ControlTally
+                       { controlTallyPassed = 1,
+                         controlTallyFailed = 0
+                       }
+                   )
+
+  describe "aggregateGate" $ do
+    it "passes when every mutation is killed and every control passed" $
+      assertScoreFailed (aggregateGate True (Map.fromList [(mutationA, AggregateKilled), (mutationB, AggregateControlPassed)]))
+        `shouldBe` False
+    it "passes a mutation that timed out" $
+      assertScoreFailed (aggregateGate True (Map.fromList [(mutationA, AggregateTimedOut)]))
+        `shouldBe` False
+    it "fails on a survivor" $
+      assertScoreFailed (aggregateGate True (Map.fromList [(mutationA, AggregateSurvived), (mutationB, AggregateKilled)]))
+        `shouldBe` True
+    it "fails on a failed control" $
+      assertScoreFailed (aggregateGate True (Map.fromList [(mutationB, AggregateControlFailed)]))
+        `shouldBe` True
+    it "fails on an uncovered mutation when asked to" $
+      assertScoreFailed (aggregateGate True (Map.fromList [(mutationC, AggregateUncovered)]))
+        `shouldBe` True
+    it "passes an uncovered mutation when not asked to fail on one" $
+      assertScoreFailed (aggregateGate False (Map.fromList [(mutationC, AggregateUncovered)]))
+        `shouldBe` False
+
+  describe "expectReport" $ do
+    let buildPlan = ClosureBuild BuildPlan {buildPlanUnits = [], buildPlanExecutable = Nothing}
+    it "reads the report of a spec with something to build" $
+      expectReport buildPlan ReportPresent `shouldBe` Right ReadReport
+    it "fails when a spec with something to build has no report, rather than make its mutations uncovered" $
+      expectReport buildPlan ReportAbsent `shouldBe` Left "The spec has something to build, but no report."
+    it "reads nothing for a spec with nothing to build" $
+      expectReport (ClosureNothingToBuild ReachesNoLibraryModule) ReportAbsent `shouldBe` Right NoReportToRead
+    it "fails when a spec with nothing to build has a report" $
+      expectReport (ClosureNothingToBuild NotASpecOfTheSuite) ReportPresent
+        `shouldBe` Left "The spec has nothing to build (NotASpecOfTheSuite), but has a report."
 
 mutationA :: MutationId
 mutationA = MutationId ["Example.Lib", "1", "BoolNot"]

@@ -27,6 +27,7 @@ library
   exposed-modules:
       Test.Syd.Mutation.Driver
       Test.Syd.Mutation.Driver.AssertScore
+      Test.Syd.Mutation.Driver.CabalPackage
       Test.Syd.Mutation.Driver.Components
       Test.Syd.Mutation.Driver.Coverage
       Test.Syd.Mutation.Driver.Diff
@@ -36,6 +37,8 @@ library
       Test.Syd.Mutation.Driver.OptParse
       Test.Syd.Mutation.Driver.PerSpec
       Test.Syd.Mutation.Driver.PerSpecAggregate
+      Test.Syd.Mutation.Driver.PerSpecBuild
+      Test.Syd.Mutation.Driver.PerSpecPlan
       Test.Syd.Mutation.Driver.SuitePkg
   other-modules:
       Paths_sydtest_mutation_driver
@@ -43,12 +46,14 @@ library
       src
   build-depends:
       Cabal >=3.14
+    , aeson
     , async
     , autodocodec
     , base >=4.7 && <5
     , bytestring
     , containers
     , directory
+    , filepath
     , opt-env-conf >=0.10
     , path
     , path-io

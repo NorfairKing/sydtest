@@ -21,6 +21,7 @@ module Test.Syd.Mutation.Driver.ModuleGraph
     ModuleGraph (..),
     ModuleNode (..),
     ghcDependArgs,
+    combineDependencyGraphs,
     sourceRootDir,
     parseDependencyMakefile,
     moduleClosure,
@@ -126,16 +127,21 @@ dependencyOutputDir = [reldir|build|]
 -- | The arguments that make GHC, run in the directory that holds
 -- 'sourceRootDir', write the dependencies of the given modules to the given
 -- makefile in the form 'parseDependencyMakefile' reads.
-ghcDependArgs :: FilePath -> [ModuleName] -> [String]
-ghcDependArgs makefile roots =
+--
+-- The flags are those of the component the modules belong to, so that GHC
+-- reads their imports as it will when it compiles them.
+-- The source directories are relative to 'sourceRootDir', and GHC looks for
+-- a module in them in the given order.
+ghcDependArgs :: FilePath -> [String] -> [Path Rel Dir] -> [ModuleName] -> [String]
+ghcDependArgs makefile flags sourceDirs roots =
   [ "-M",
     "-dep-makefile",
     makefile,
     "-outputdir",
-    fromRelDir dependencyOutputDir,
-    "-i" ++ fromRelDir (sourceRootDir </> sourceSideDir LibrarySide),
-    "-i" ++ fromRelDir (sourceRootDir </> sourceSideDir TestSide)
+    fromRelDir dependencyOutputDir
   ]
+    ++ flags
+    ++ map (\d -> "-i" ++ fromRelDir (sourceRootDir </> d)) sourceDirs
     ++ map (T.unpack . moduleNameText) roots
 
 -- | Read the makefile that 'ghcDependArgs' has GHC write.
@@ -181,6 +187,44 @@ parseSourceFile t =
         (Just f, _) -> Right f
         (Nothing, Just f) -> Right f
         (Nothing, Nothing) -> Left (unwords ["Not a source file of the source tree:", show t])
+
+-- | Combine what several runs of @ghc -M@ found.
+--
+-- Each run reads the modules it reaches with the flags of one component, so
+-- it is right about that component's modules, which the predicate given with
+-- it picks out, and about which module each of their imports names.
+-- It also reads the modules of the components they import from, because GHC
+-- follows every import it can find, but with the wrong flags: a module that
+-- needs its own component's C preprocessor options, for example, can import
+-- something else under another component's flags.
+-- So every module comes from the run of its own component, and what other
+-- runs found for it is ignored.
+combineDependencyGraphs :: [(ModuleName -> ModuleNode -> Bool, ModuleGraph)] -> Either String ModuleGraph
+combineDependencyGraphs runs = do
+  let owned =
+        Map.fromListWith
+          (++)
+          [ (m, [node])
+          | (owns, ModuleGraph nodes) <- runs,
+            (m, node) <- Map.toList nodes,
+            owns m node
+          ]
+  authoritative <-
+    Map.traverseWithKey
+      ( \m -> \case
+          [node] -> Right node
+          _ -> Left (unwords ["Module", show (moduleNameText m), "belongs to more than one component."])
+      )
+      owned
+  let unowned =
+        [ m
+        | (_, ModuleGraph nodes) <- runs,
+          m <- Map.keys nodes,
+          not (Map.member m authoritative)
+        ]
+  case unowned of
+    [] -> Right (ModuleGraph authoritative)
+    m : _ -> Left (unwords ["Module", show (moduleNameText m), "belongs to no component."])
 
 -- | The given modules and every module of the graph that they import,
 -- directly or not.

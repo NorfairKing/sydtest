@@ -1,5 +1,6 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
@@ -26,7 +27,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Data.Text (Text)
 import Path
-import Path.IO (getCurrentDir, setCurrentDir)
+import Path.IO (ensureDir, getCurrentDir, setCurrentDir, withSystemTempDir)
 import System.Exit (ExitCode (..), die, exitWith)
 import System.IO (BufferMode (..), hFlush, hSetBuffering, stderr, stdout)
 import Test.Syd.Mutation.AugmentedManifest
@@ -46,10 +47,13 @@ import Test.Syd.Mutation.Driver.AssertScore (runAssertScore)
 import Test.Syd.Mutation.Driver.Components (runInstallComponents, runListComponents)
 import Test.Syd.Mutation.Driver.Coverage (runCoverageMode)
 import Test.Syd.Mutation.Driver.DiffRun (runDiff)
+import Test.Syd.Mutation.Driver.ModuleGraph (SourceSide (..), sourceRootDir, sourceSideDir)
 import Test.Syd.Mutation.Driver.Mutate (runMutationMode)
 import Test.Syd.Mutation.Driver.OptParse
 import Test.Syd.Mutation.Driver.PerSpec (runPerSpecClosures)
 import Test.Syd.Mutation.Driver.PerSpecAggregate (runPerSpecAggregate)
+import Test.Syd.Mutation.Driver.PerSpecBuild (runPerSpecBuild)
+import Test.Syd.Mutation.Driver.PerSpecPlan (ClosurePlan (..), readClosurePlan)
 import Test.Syd.Mutation.Driver.SuitePkg (walkSuitePkgs)
 import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationManifest (..), MutationRecord (..), readManifestDir)
 import Test.Syd.Mutation.Runtime (renderMutationId)
@@ -73,7 +77,51 @@ sydMutationDriver = do
     DispatchCoverage settings -> runCoverage settings
     DispatchDiff settings -> runDiff settings
     DispatchPerSpecClosures settings -> runPerSpecClosures settings
+    DispatchPerSpecBuild settings -> runPerSpecBuild settings
+    DispatchPerSpecReport settings -> runPerSpecReport settings
     DispatchPerSpecAggregate settings -> runPerSpecAggregate settings
+
+-- | Gather coverage of one spec's test suite and run the mutations it
+-- covers, unless its closure has nothing to build, in which case there is
+-- no suite and no report.
+--
+-- The suite runs in the closure's copy of the test package, which holds
+-- every file the package ships.
+runPerSpecReport :: PerSpecReportSettings -> IO ()
+runPerSpecReport PerSpecReportSettings {..} = do
+  ensureDir perSpecReportSettingOutDir
+  readClosurePlan perSpecReportSettingClosure >>= \case
+    ClosureNothingToBuild _ -> pure ()
+    ClosureBuild _ ->
+      withSystemTempDir "per-spec-report" $ \workDir -> do
+        let suitePkg =
+              SuitePkgSpec
+                { suitePkgSpecPname = perSpecReportSettingTestPackage,
+                  suitePkgSpecBuiltTestPkgRoot = perSpecReportSettingExe,
+                  suitePkgSpecResourceDir = perSpecReportSettingClosure </> sourceRootDir </> sourceSideDir TestSide
+                }
+        let coverageDir = workDir </> [reldir|coverage|]
+        runCoverage
+          CoverageSettings
+            { coverageSettingManifests = [perSpecReportSettingManifestDir],
+              coverageSettingSuitePkgs = [suitePkg],
+              coverageSettingCoverageJobs = Nothing,
+              coverageSettingCoverageRetry = defaultCoverageRetry,
+              coverageSettingAugmentedManifestDir = coverageDir </> [reldir|augmented|],
+              coverageSettingFailFast = False
+            }
+        runDriver
+          MutationDriverSettings
+            { mutationDriverSettingManifests = [perSpecReportSettingManifestDir],
+              mutationDriverSettingSuitePkgs = [suitePkg],
+              mutationDriverSettingCoverageDirs = [coverageDir],
+              mutationDriverSettingChildMemLimit = perSpecReportSettingChildMemLimit,
+              mutationDriverSettingMutationJobs = Nothing,
+              mutationDriverSettingAugmentedManifestDir = workDir </> [reldir|augmented|],
+              mutationDriverSettingOutDir = perSpecReportSettingOutDir,
+              mutationDriverSettingFailFast = False,
+              mutationDriverSettingDebug = False
+            }
 
 -- | Run the mutation phase of one instrumented library against pre-computed
 -- coverage.

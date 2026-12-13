@@ -1,5 +1,5 @@
-{ mkDerivation, async, autodocodec, base, bytestring, Cabal
-, containers, directory, lib, opt-env-conf, path, path-io
+{ mkDerivation, aeson, async, autodocodec, base, bytestring, Cabal
+, containers, directory, filepath, lib, opt-env-conf, path, path-io
 , safe-coloured-text, stm, sydtest, sydtest-mutation-runtime, text
 , typed-process
 }:
@@ -10,8 +10,8 @@ mkDerivation {
   isLibrary = true;
   isExecutable = true;
   libraryHaskellDepends = [
-    async autodocodec base bytestring Cabal containers directory
-    opt-env-conf path path-io safe-coloured-text stm sydtest
+    aeson async autodocodec base bytestring Cabal containers directory
+    filepath opt-env-conf path path-io safe-coloured-text stm sydtest
     sydtest-mutation-runtime text typed-process
   ];
   executableHaskellDepends = [ base ];

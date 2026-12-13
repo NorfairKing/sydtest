@@ -23,6 +23,8 @@ extra-source-files:
     test_resources/diff-run/one-uncovered-fail.golden
     test_resources/per-spec-aggregate/outcomes.json
     test_resources/per-spec-aggregate/tallies.json
+    test_resources/per-spec/paths-module.golden
+    test_resources/per-spec/plan.json
 
 source-repository head
   type: git
@@ -52,6 +54,7 @@ test-suite sydtest-mutation-driver-gen-test
   main-is: Spec.hs
   other-modules:
       Test.Syd.Mutation.Driver.AssertScoreSpec
+      Test.Syd.Mutation.Driver.CabalPackageSpec
       Test.Syd.Mutation.Driver.ComponentsSpec
       Test.Syd.Mutation.Driver.CoverageSpec
       Test.Syd.Mutation.Driver.DiffRunSpec
@@ -60,6 +63,8 @@ test-suite sydtest-mutation-driver-gen-test
       Test.Syd.Mutation.Driver.MutateSpec
       Test.Syd.Mutation.Driver.OptParseSpec
       Test.Syd.Mutation.Driver.PerSpecAggregateSpec
+      Test.Syd.Mutation.Driver.PerSpecBuildSpec
+      Test.Syd.Mutation.Driver.PerSpecPlanSpec
       Test.Syd.Mutation.Driver.PerSpecSpec
       Test.Syd.Mutation.Driver.SuitePkgSpec
       Paths_sydtest_mutation_driver_gen
@@ -69,11 +74,14 @@ test-suite sydtest-mutation-driver-gen-test
   build-tool-depends:
       sydtest-discover:sydtest-discover
   build-depends:
-      aeson
+      Cabal
+    , aeson
+    , autodocodec
     , base >=4.7 && <5
     , bytestring
     , containers
     , genvalidity-sydtest
+    , genvalidity-sydtest-aeson
     , path
     , path-io
     , safe-coloured-text

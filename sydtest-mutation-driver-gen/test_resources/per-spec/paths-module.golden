@@ -1,0 +1,22 @@
+{-# OPTIONS_GHC -w #-}
+module Paths_my_pkg
+  ( version,
+    getDataDir,
+    getDataFileName,
+  )
+where
+
+import qualified Control.Exception as Exception
+import Data.Version (Version (..))
+import System.Environment (getEnv)
+
+version :: Version
+version = Version [1,2,3] []
+
+getDataDir :: IO FilePath
+getDataDir = Exception.catch (getEnv "my_pkg_datadir") (\e -> const (pure "/nix/store/closure/src/lib/") (e :: Exception.IOException))
+
+getDataFileName :: FilePath -> IO FilePath
+getDataFileName name = do
+  dir <- getDataDir
+  pure (dir ++ "/" ++ name)

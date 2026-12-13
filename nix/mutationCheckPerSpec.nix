@@ -9,64 +9,53 @@
 # spec module gets its own chain of derivations:
 #
 #   closure - only the files of the spec's import closure, as GHC's own
-#             dependency analysis ('ghc -M') finds them: one output of
-#             'closures';
-#   exe     - the suite's own main, compiled from that closure with the
-#             plugin instrumenting the library's modules and nothing else.
-#             sydtest-discover finds only this spec, so test ids are the same
-#             as in the whole suite;
-#   coverage, report
-#           - the driver's 'coverage' and 'run' against that one executable.
+#             dependency analysis ('ghc -M') finds them, and the files the
+#             two packages ship: one output of 'closures';
+#   exe     - the suite's own main, compiled from that closure as Cabal would
+#             compile the two packages, with the plugin instrumenting the
+#             library's modules.  sydtest-discover finds only this spec, so
+#             test ids are the same as in the whole suite;
+#   report  - the driver's coverage and mutation phases against that one
+#             executable.
 #
 # Every derivation from 'closures' onwards is content-addressed.
-# 'closures' reruns on any edit, because it reads the whole source tree, but
-# each of its outputs is addressed by its own contents, so a spec's closure
-# only changes when a file in it does.  Nix then finds the spec's exe,
-# coverage and report already built for that closure (early cutoff), so they
-# rerun only when it changes.
+# 'closures' reruns on any edit, because it reads both packages, but each of
+# its outputs is addressed by its own contents, so a spec's closure only
+# changes when a file in it does.  Nix then finds the spec's exe and report
+# already built for that closure (early cutoff), so they rerun only when it
+# changes.
 # This needs the 'ca-derivations' experimental feature wherever it is built.
-#
-# What goes into each closure, and how outcomes combine, is decided by the
-# driver's 'per-spec-closures' and 'per-spec-aggregate' subcommands; this file
-# only declares the derivations and passes paths.
 #
 # All closures come from one derivation with an output per spec, instead of
 # a derivation per spec, because every closure reruns on every edit: one
 # derivation pays the fixed cost of a build once per edit instead of once per
 # spec.
 #
-# Which specs there are is found by listing a directory at evaluation time,
-# because each needs derivations of its own; which module imports which is
-# only known at build time.
-# What the caller must say, because nothing here reads the .cabal files:
-# the source directories, the test suite's main and its GHC options, and the
-# directories of files the tests read.  The
-# Haskell dependencies are taken from the packages' Nix derivations.
+# The driver decides everything from the packages' .cabal files: which
+# modules each component has, how Cabal compiles them, what each closure
+# holds and whether it has anything to build.  This file only declares the
+# derivations and passes paths.  The one thing it has to find out itself is
+# which files may be specs, because each needs derivations of its own, so
+# that has to be known at evaluation time: it lists every file under the test
+# package's directory whose name ends in 'Spec.hs', and the driver gives an
+# empty closure to any that is not a spec of the suite.
 
 { name
-  # The library whose mutations are tested, by package name.
+  # The library whose mutations are tested: its package name, and the
+  # directory that holds its .cabal file.
 , library
-, librarySourceDirs
-  # The package holding the test suite, by package name.
+, libraryDir
+  # The package holding the test suite, likewise.
 , testPackage
-  # Directories test modules may come from, including the test package's own
-  # library source directories.
-, testSourceDirs
-  # The directory holding the suite's main and the spec modules, which must
-  # also be in 'testSourceDirs'.
-, specDir
-, testMain ? "Spec.hs"
-  # The name of the test-suite component, which is what the driver calls the
-  # suite in reports.
-, suiteName ? "${testPackage}-test"
-, testGhcOptions ? [ "-threaded" "-rtsopts" "-with-rtsopts=-N" ]
+, testPackageDir
+  # The test suite, when the test package has more than one.
+, testSuite ? null
 , configFile ? null
 , testProcessMemLimit ? "4g"
-  # Directories of files the tests read while they run, relative to the test
-  # package's root, which is where the tests run from.  Every spec gets all of
-  # them, so changing one reruns every spec.
-, testPackageRoot ? null
-, testResourceDirs ? [ ]
+  # Fail when a mutation survived or a control failed, and with
+  # assertNoneUncovered also when one is uncovered, as 'mutationCheck' does.
+, assertAllKilled ? true
+, assertNoneUncovered ? true
   # Module name -> replacement source file.  Used to show which derivations an
   # edit to a module reaches, without making the edit.
 , moduleOverrides ? { }
@@ -84,95 +73,85 @@ let
 
   # The driver asserts that these are not in the compiler's package set.
   compiledFromSource = [ library testPackage ];
+  cabalDepsOf = pkgName: (pkgs.haskell.lib.doCheck haskellPackages.${pkgName}).getCabalDeps;
   dependenciesOf = pkgName:
-    let deps = (pkgs.haskell.lib.doCheck haskellPackages.${pkgName}).getCabalDeps;
+    let deps = cabalDepsOf pkgName;
     in deps.libraryHaskellDepends or [ ] ++ deps.testHaskellDepends or [ ];
   ghc = haskellPackages.ghcWithPackages (_:
     builtins.filter (d: !(builtins.elem (d.pname or "") compiledFromSource))
       (dependenciesOf library ++ dependenciesOf testPackage)
     ++ [ haskellPackages.sydtest-mutation-plugin ]);
 
-  # Every module under a directory, by name, found by listing it.
-  modulesUnder = dir:
+  # Tools the packages' builds run, such as sydtest-discover.
+  buildToolsOf = pkgName:
+    let deps = cabalDepsOf pkgName;
+    in deps.libraryToolDepends or [ ] ++ deps.testToolDepends or [ ];
+
+  # What the packages' own builds set up before they configure, such as
+  # environment variables that Template Haskell reads.
+  preConfigureOf = pkgName: haskellPackages.${pkgName}.drvAttrs.preConfigure or "";
+
+  # Every file under the test package's directory whose name ends in
+  # 'Spec.hs', relative to it, outside hidden directories.
+  specCandidates =
     let
       go = prefix: path:
         lib.concatLists (lib.mapAttrsToList
           (entry: type:
-            if type == "directory" then go (prefix ++ [ entry ]) (path + "/${entry}")
-            else if lib.hasSuffix ".hs" entry
-            then [ (lib.concatStringsSep "." (prefix ++ [ (lib.removeSuffix ".hs" entry) ])) ]
+            if lib.hasPrefix "." entry then [ ]
+            else if type == "directory" then go (prefix ++ [ entry ]) (path + "/${entry}")
+            else if lib.hasSuffix "Spec.hs" entry then [ (lib.concatStringsSep "/" (prefix ++ [ entry ])) ]
             else [ ])
           (builtins.readDir path));
     in
-    go [ ] dir;
-
-  specModules = builtins.filter (m: lib.hasSuffix "Spec" m && m != lib.removeSuffix ".hs" testMain) (modulesUnder specDir);
+    go [ ] testPackageDir;
 
   # The builder exports every output as a shell variable, so an output name
-  # must be a shell identifier.  Two specs with the same output name make the
-  # derivation invalid rather than share an output.
-  specOutput = specModule: "spec_" + builtins.replaceStrings [ "." ] [ "__" ] specModule;
+  # must be a shell identifier.  Two candidates with the same output name
+  # make the derivation invalid rather than share an output.
+  specOutput = file:
+    "spec_" + builtins.replaceStrings [ "/" "." "-" ] [ "__" "_" "_" ] (lib.removeSuffix ".hs" file);
 
   # The import closure of every spec, and of the library modules that no spec
-  # imports, as source trees with the GHC arguments that compile them.
+  # imports, as source trees with the plan that builds them.
   # 'out' holds the module graph, for looking into what the closures hold.
   closures = pkgs.runCommand "${name}-closures"
     (contentAddressed // {
       __structuredAttrs = true;
-      outputs = [ "out" "unreached" ] ++ map specOutput specModules;
+      outputs = [ "out" "unreached" ] ++ map specOutput specCandidates;
       nativeBuildInputs = [ ghc ];
     }) ''
     ${driver}/bin/sydtest-mutation-driver per-spec-closures \
-      ${lib.concatMapStringsSep " " (d: "--library-dir=${d}") librarySourceDirs} \
-      ${lib.concatMapStringsSep " " (d: "--test-dir=${d}") testSourceDirs} \
-      --test-main=${lib.escapeShellArg testMain} \
-      ${lib.concatMapStringsSep " " (s: ''--spec=${s}="''${outputs[${specOutput s}]}"'') specModules} \
+      --library=${library}=${libraryDir} \
+      --test-package=${testPackage}=${testPackageDir} \
+      ${lib.optionalString (testSuite != null) "--test-suite=${testSuite}"} \
+      ${lib.concatMapStringsSep " " (f: ''--spec=${f}="''${outputs[${specOutput f}]}"'') specCandidates} \
       --unreached-dir="''${outputs[unreached]}" \
       --graph-dir="''${outputs[out]}" \
-      ${lib.concatStringsSep " " (lib.mapAttrsToList (m: f: "--override=${m}=${f}") moduleOverrides)} \
-      ${lib.concatMapStringsSep " " (p: "--compiled-from-source=${p}") compiledFromSource}
+      ${lib.concatStringsSep " " (lib.mapAttrsToList (m: f: "--override=${m}=${f}") moduleOverrides)}
   '';
 
-  configFlag = lib.optionalString (configFile != null)
-    "-fplugin-opt=Test.Syd.Mutation.Plugin:--config-file=${configFile}";
-
-  # Compiling a closure with the plugin, with the arguments the driver wrote
-  # for it, writing the manifest of the modules it instrumented to
-  # $MUTATION_PLUGIN_MANIFEST_DIR.
-  # It compiles from inside the source tree, because sydtest-discover looks
-  # for the specs relative to the working directory.
-  # A closure without 'ghc-args' has nothing to build: the driver found
-  # nothing in it to instrument, so this and what comes after it is empty.
-  compileInstrumented = closure: prepare: extraArgs: ''
-    mkdir -p "$MUTATION_PLUGIN_MANIFEST_DIR"
-    if [ -e ${closure}/ghc-args ]; then
-      ${prepare}
-      cp -r ${closure}/src src
-      chmod -R u+w src
-      cd src
-      ghc --make -O0 -outputdir ../build -ilib -itest \
-        -fplugin=Test.Syd.Mutation.Plugin \
-        -plugin-package=sydtest-mutation-plugin \
-        -package=sydtest-mutation-plugin \
-        ${configFlag} \
-        @${closure}/ghc-args \
-        ${extraArgs}
-    fi
+  # Compiling a closure with the plugin instrumenting the library, in an
+  # environment like the one the packages' own builds have.
+  buildAttrs = contentAddressed // {
+    nativeBuildInputs = [ ghc ] ++ buildToolsOf library ++ buildToolsOf testPackage;
+  };
+  buildScript = closure: outputArgs: ''
+    ${preConfigureOf library}
+    ${preConfigureOf testPackage}
+    ${driver}/bin/sydtest-mutation-driver per-spec-build \
+      --closure=${closure} \
+      ${outputArgs} \
+      ${lib.optionalString (configFile != null) "--plugin-config=${configFile}"}
   '';
 
   # The suite's main compiled from one spec's closure, installed where the
   # driver looks for a package's test suites, with the plugin's manifest of
   # the library modules it instrumented.
-  exeOf = specModule: closure:
-    pkgs.runCommand "${name}-exe-${specModule}"
-      (contentAddressed // {
-        outputs = [ "out" "manifest" ];
-        nativeBuildInputs = [ ghc haskellPackages.sydtest-discover ];
-      }) ''
-      export MUTATION_PLUGIN_MANIFEST_DIR="$manifest"
-      mkdir -p "$out"
-      ${compileInstrumented closure ''mkdir -p "$out/test"'' ''${lib.escapeShellArgs testGhcOptions} -o "$out/test/${suiteName}"''}
-    '';
+  exeOf = file: closure:
+    pkgs.runCommand "${name}-exe-${specOutput file}"
+      (buildAttrs // { outputs = [ "out" "manifest" ]; })
+      (buildScript closure ''--out-dir="$out" --manifest-dir="$manifest"'');
 
   # The manifest of the library modules that no spec imports: every mutation
   # in them is uncovered, and this says which mutations those are.
@@ -180,86 +159,45 @@ let
   # One derivation for all of them, because which modules they are is only
   # known at build time, and a derivation per library module would cost a
   # build for each module that a spec does import.
-  unreachedManifest = pkgs.runCommand "${name}-manifest-unreached"
-    (contentAddressed // {
-      nativeBuildInputs = [ ghc ];
-      passthru.closure = closures.unreached;
-    }) ''
-    export MUTATION_PLUGIN_MANIFEST_DIR="$out"
-    ${compileInstrumented closures.unreached "" "-no-link"}
-  '';
+  unreachedManifest =
+    pkgs.runCommand "${name}-manifest-unreached"
+      (buildAttrs // { passthru.closure = closures.unreached; })
+      (buildScript closures.unreached ''--manifest-dir="$out"'');
 
   # Tools the tests spawn while they run, such as a database server.
-  testToolDepends = (pkgs.haskell.lib.doCheck haskellPackages.${testPackage}).getCabalDeps.testToolDepends or [ ];
+  testToolDepends = (cabalDepsOf testPackage).testToolDepends or [ ];
 
   localeEnv = builtins.intersectAttrs { LANG = null; LOCALE_ARCHIVE = null; } driver;
 
-  # What the tests run in: the resource directories, laid out as in the test
-  # package.
-  resources = pkgs.runCommand "${name}-resources" { } (''
-    mkdir -p "$out"
-  '' + lib.concatMapStringsSep "\n"
-    (dir: ''
-      mkdir -p "$out/$(dirname ${dir})"
-      cp -r ${builtins.path { path = testPackageRoot + "/${dir}"; name = baseNameOf dir; }} "$out/${dir}"
-    '')
-    testResourceDirs);
-
-  suitePkgFlag = exe: "--suite-pkg=${testPackage}=${exe}=${resources}";
-
-  # An exe without a test suite is one with nothing to instrument, so there
-  # is nothing to run.
-  coverageOf = specModule: exe:
+  reportOf = file: closure: exe:
     pkgs.stdenv.mkDerivation (localeEnv // contentAddressed // {
-      name = "${name}-coverage-${specModule}";
+      name = "${name}-mutation-${specOutput file}";
       nativeBuildInputs = testToolDepends;
       dontUnpack = true;
       dontInstall = true;
       buildPhase = ''
-        mkdir -p "$out"
-        if [ -d ${exe}/test ]; then
-          ${driver}/bin/sydtest-mutation-driver coverage \
-            --manifest=${exe.manifest} \
-            ${suitePkgFlag exe} \
-            --mutation-augmented-manifest-dir="$out/augmented"
-        fi
+        ${driver}/bin/sydtest-mutation-driver per-spec-report \
+          --closure=${closure} \
+          --exe=${exe} \
+          --manifest=${exe.manifest} \
+          --test-package=${testPackage} \
+          --child-mem-limit=${testProcessMemLimit} \
+          --out-dir="$out"
       '';
     });
 
-  reportOf = specModule: exe: coverage:
-    pkgs.stdenv.mkDerivation (localeEnv // contentAddressed // {
-      name = "${name}-mutation-${specModule}";
-      nativeBuildInputs = testToolDepends;
-      dontUnpack = true;
-      dontInstall = true;
-      buildPhase = ''
-        mkdir -p "$out"
-        if [ -d ${exe}/test ]; then
-          ${driver}/bin/sydtest-mutation-driver run \
-            --manifest=${exe.manifest} \
-            ${suitePkgFlag exe} \
-            --coverage-dir=${coverage} \
-            --child-mem-limit=${testProcessMemLimit} \
-            --no-fail-fast \
-            --mutation-augmented-manifest-dir=augmented \
-            --out-dir="$out"
-        fi
-      '';
-    });
-
-  perSpec = lib.genAttrs specModules (specModule:
+  perSpec = lib.genAttrs specCandidates (file:
     let
-      closure = closures.${specOutput specModule};
-      exe = exeOf specModule closure;
-      coverage = coverageOf specModule exe;
+      closure = closures.${specOutput file};
+      exe = exeOf file closure;
     in
     {
-      inherit closure exe coverage;
-      report = reportOf specModule exe coverage;
+      inherit closure exe;
+      report = reportOf file closure exe;
     });
 
   # One outcome per mutation of the library, from the manifests of every
-  # module and the reports of every spec.
+  # module and the reports of every spec, and the unsplit check's verdict.
   aggregate = pkgs.runCommand "${name}-mutation-per-spec"
     (contentAddressed // {
       passthru = { inherit closures perSpec unreachedManifest; };
@@ -267,10 +205,10 @@ let
     ${driver}/bin/sydtest-mutation-driver per-spec-aggregate \
       ${lib.concatMapStringsSep " " (s: "--manifest=${s.exe.manifest}") (builtins.attrValues perSpec)} \
       --manifest=${unreachedManifest} \
-      ${lib.concatMapStringsSep " " (s: "--report=${s.report}") (builtins.attrValues perSpec)} \
+      ${lib.concatMapStringsSep " " (s: "--spec=${s.closure}=${s.report}") (builtins.attrValues perSpec)} \
+      ${if assertAllKilled then "--assert-all-killed" else "--no-assert-all-killed"} \
+      ${if assertNoneUncovered then "--assert-none-uncovered" else "--no-assert-none-uncovered"} \
       --out-dir="$out"
   '';
 in
-assert lib.assertMsg (testResourceDirs == [ ] || testPackageRoot != null)
-  "mutationCheckPerSpec: testResourceDirs are relative to testPackageRoot, which is not given.";
 aggregate

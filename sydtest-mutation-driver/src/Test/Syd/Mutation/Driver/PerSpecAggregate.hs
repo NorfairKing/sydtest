@@ -5,7 +5,8 @@
 {-# LANGUAGE RecordWildCards #-}
 
 -- | The @per-spec-aggregate@ subcommand: one outcome per mutation from the
--- reports of a mutation check that was split per spec module.
+-- reports of a mutation check that was split per spec module, and the same
+-- pass or fail as the unsplit check.
 module Test.Syd.Mutation.Driver.PerSpecAggregate
   ( runPerSpecAggregate,
     AggregateOutcome (..),
@@ -16,11 +17,16 @@ module Test.Syd.Mutation.Driver.PerSpecAggregate
     outcomeTallies,
     outcomesJSON,
     talliesJSON,
+    aggregateTallies,
+    aggregateGate,
+    ReportPresence (..),
+    ReportExpectation (..),
+    expectReport,
   )
 where
 
 import Autodocodec (encodeJSONViaCodec)
-import Control.Monad (filterM)
+import Control.Monad (forM, when)
 import qualified Data.ByteString.Lazy as LB
 import qualified Data.ByteString.Lazy.Char8 as LB8
 import Data.Map.Strict (Map)
@@ -33,21 +39,28 @@ import qualified Data.Text as T
 import GHC.Generics (Generic)
 import Path
 import Path.IO (doesFileExist, ensureDir)
+import System.Exit (ExitCode (..), die, exitWith)
+import System.IO (stdout)
 import Test.Syd.Mutation.AugmentedManifest
   ( AugmentedMutationRecord (..),
     ControlFailedMutation (..),
+    ControlTally (..),
     MutationGroupReport (..),
     MutationOutcome (..),
     MutationRunReport (..),
+    MutationTally (..),
     SkippedMutation (..),
     SurvivedMutation (..),
     TimedOutMutation (..),
     UncoveredMutation (..),
     readMutationRunReport,
   )
-import Test.Syd.Mutation.Driver.OptParse (PerSpecAggregateSettings (..))
+import Test.Syd.Mutation.Driver.AssertScore (AssertScoreResult (..), assertScoreResult)
+import Test.Syd.Mutation.Driver.OptParse (PerSpecAggregateSettings (..), SpecReport (..))
+import Test.Syd.Mutation.Driver.PerSpecPlan (ClosurePlan (..), readClosurePlan)
 import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationManifest (..), MutationRecord (..), readManifestDir)
 import Test.Syd.Mutation.Runtime (MutationId, renderMutationId)
+import Text.Colour (TerminalCapabilities (..), hPutChunksUtf8With, unlinesChunks)
 
 -- | What a mutation's outcome was in one spec's report, without the details.
 data AggregateOutcome
@@ -142,15 +155,69 @@ talliesJSON tallies =
   encodeJSONViaCodec
     (Map.fromList [(aggregateOutcomeText o, n) | (o, n) <- Map.toList tallies] :: Map Text Word)
 
--- | Read every manifest and every report, and write @outcomes.json@ and
--- @tallies.json@.
--- A report directory without a report is that of a spec that reaches none of
--- the library's modules, which ran nothing.
+-- | The score of the combined outcomes, counted as the unsplit check counts
+-- a run's outcomes.
+aggregateTallies :: Map MutationId AggregateOutcome -> (MutationTally, ControlTally)
+aggregateTallies outcomes =
+  let count o = fromIntegral (length (filter (== o) (Map.elems outcomes)))
+   in ( MutationTally
+          { -- [ref:TimeoutIsAKill]
+            mutationTallyKilled = count AggregateKilled + count AggregateTimedOut,
+            mutationTallySurvived = count AggregateSurvived,
+            mutationTallyTimedOut = count AggregateTimedOut,
+            mutationTallyUncovered = count AggregateUncovered,
+            mutationTallySkipped = count AggregateSkipped
+          },
+        ControlTally
+          { controlTallyPassed = count AggregateControlPassed,
+            controlTallyFailed = count AggregateControlFailed
+          }
+      )
+
+-- | Whether the combined outcomes pass, decided as the unsplit check's
+-- @assert-score@ decides it for one run's report.
+aggregateGate :: Bool -> Map MutationId AggregateOutcome -> AssertScoreResult
+aggregateGate assertNoneUncovered outcomes =
+  let (mutations, controls) = aggregateTallies outcomes
+   in assertScoreResult
+        assertNoneUncovered
+        MutationRunReport
+          { mutationRunReportMutations = mutations,
+            mutationRunReportControls = controls,
+            mutationRunReportGroups = []
+          }
+
+-- | Whether a spec's report directory holds a report.
+data ReportPresence = ReportPresent | ReportAbsent
+  deriving (Show, Eq)
+
+-- | Whether to read a spec's report.
+data ReportExpectation = ReadReport | NoReportToRead
+  deriving (Show, Eq)
+
+-- | A spec whose closure has something to build has run, so it must have a
+-- report: without one, its mutations would silently count as uncovered.
+-- A spec with nothing to build has not run, so it must not have one.
+expectReport :: ClosurePlan -> ReportPresence -> Either String ReportExpectation
+expectReport plan presence = case (plan, presence) of
+  (ClosureBuild _, ReportPresent) -> Right ReadReport
+  (ClosureBuild _, ReportAbsent) -> Left "The spec has something to build, but no report."
+  (ClosureNothingToBuild _, ReportAbsent) -> Right NoReportToRead
+  (ClosureNothingToBuild reason, ReportPresent) -> Left (concat ["The spec has nothing to build (", show reason, "), but has a report."])
+
+-- | Read every manifest and every report, write @outcomes.json@ and
+-- @tallies.json@, and fail as the unsplit check would.
 runPerSpecAggregate :: PerSpecAggregateSettings -> IO ()
 runPerSpecAggregate PerSpecAggregateSettings {..} = do
   manifests <- mapM readManifestDir perSpecAggregateSettingManifests
   let allIds = Set.fromList [mutRecId r | MutationManifest groups <- manifests, MutationGroup rs <- groups, r <- rs]
-  reportDirs <- filterM (\dir -> doesFileExist (dir </> [relfile|report.json|])) perSpecAggregateSettingReports
+  reportDirs <- fmap concat $ forM perSpecAggregateSettingSpecs $ \SpecReport {..} -> do
+    plan <- readClosurePlan specReportClosure
+    present <- doesFileExist (specReportDir </> [relfile|report.json|])
+    case expectReport plan (if present then ReportPresent else ReportAbsent) of
+      Left err -> die (unwords [fromAbsDir specReportDir ++ ":", err])
+      Right ReadReport -> pure [specReportDir]
+      Right NoReportToRead -> pure []
   reports <- mapM readMutationRunReport reportDirs
   let outcomes = aggregateOutcomes allIds reports
   let tallies = talliesJSON (outcomeTallies outcomes)
@@ -158,3 +225,7 @@ runPerSpecAggregate PerSpecAggregateSettings {..} = do
   LB.writeFile (fromAbsFile (perSpecAggregateSettingOutDir </> [relfile|outcomes.json|])) (outcomesJSON outcomes)
   LB.writeFile (fromAbsFile (perSpecAggregateSettingOutDir </> [relfile|tallies.json|])) tallies
   LB8.putStrLn tallies
+  when perSpecAggregateSettingAssertAllKilled $ do
+    let result = aggregateGate perSpecAggregateSettingAssertNoneUncovered outcomes
+    hPutChunksUtf8With With8BitColours stdout (unlinesChunks [assertScoreHeader result])
+    when (assertScoreFailed result) $ exitWith (ExitFailure 1)

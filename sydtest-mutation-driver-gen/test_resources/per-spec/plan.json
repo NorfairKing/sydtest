@@ -1,0 +1,1 @@
+{"build":{"units":[{"id":"per-spec-library","side":"library","instrumentation":"instrumented","depends-on":[],"flags":["-isrc/"],"targets":["A"]}],"executable":{"name":"suite","link-flags":["-package","base"]}}}

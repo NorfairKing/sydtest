@@ -89,8 +89,16 @@ runPerSpecBuild PerSpecBuildSettings {..} = do
               proc "ghc" (map T.unpack (linkArgs executable) ++ commonArgs ++ ["-o", fromAbsFile exe] ++ sort (filter (".o" `isSuffixOf`) (map fromRelFile files)))
 
 -- | Arguments that every compile and link of a closure shares.
+--
+-- Everything is compiled and linked dynamically, because that measured
+-- faster than statically: the link is shorter, and a module that runs
+-- Template Haskell is compiled once rather than also a second time for the
+-- dynamically linked compiler to load.
+-- A dynamic compile reads the interfaces of a package from a database as
+-- @.dyn_hi@ files, so that is what the library's unit has to write for the
+-- test package's units to find it.
 commonArgs :: [String]
-commonArgs = []
+commonArgs = ["-dynamic", "-hisuf", "dyn_hi"]
 
 -- | The arguments of one home unit, to be run from its package's directory.
 unitArgs :: Path Abs Dir -> Path Abs Dir -> Maybe (Path Abs File) -> UnitPlan -> [Text]

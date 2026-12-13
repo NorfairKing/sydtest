@@ -31,7 +31,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import Path
-import Path.IO (ensureDir, listDirRecur, withSystemTempDir)
+import Path.IO (ensureDir, listDirRecurRel, withSystemTempDir)
 import System.Environment (getEnvironment)
 import System.Exit (die)
 import System.Process.Typed (proc, runProcess_, setEnv, setWorkingDir)
@@ -77,11 +77,16 @@ runPerSpecBuild PerSpecBuildSettings {..} = do
         compile TestSide testUnits
         for_ buildPlanExecutable $ \executable -> do
           outDir <- maybe (die "The closure has a test suite to link, so per-spec-build needs --out-dir.") pure perSpecBuildSettingOutDir
-          (_, files) <- listDirRecur buildDir
-          let objects = sort (filter (".o" `isSuffixOf`) (map fromAbsFile files))
+          (_, files) <- listDirRecurRel buildDir
           exe <- (outDir </>) . ([reldir|test|] </>) <$> parseRelFile (T.unpack (executablePlanName executable))
           ensureDir (parent exe)
-          runProcess_ $ proc "ghc" (map T.unpack (linkArgs executable) ++ commonArgs ++ ["-o", fromAbsFile exe] ++ objects)
+          -- GHC writes the objects it links into the executable, so they are
+          -- named relative to the build directory: an absolute name would
+          -- hold this build's temporary directory, and the executable would
+          -- differ from one build to the next.
+          runProcess_ $
+            setWorkingDir (fromAbsDir buildDir) $
+              proc "ghc" (map T.unpack (linkArgs executable) ++ commonArgs ++ ["-o", fromAbsFile exe] ++ sort (filter (".o" `isSuffixOf`) (map fromRelFile files)))
 
 -- | Arguments that every compile and link of a closure shares.
 commonArgs :: [String]

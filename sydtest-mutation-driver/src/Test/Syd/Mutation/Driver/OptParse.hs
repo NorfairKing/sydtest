@@ -2,6 +2,7 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE RecordWildCards #-}
 
 -- | Command-line option parsing for the @sydtest-mutation-driver@
@@ -28,13 +29,25 @@ module Test.Syd.Mutation.Driver.OptParse
     DiffSettings (..),
     DiffSource (..),
     defaultBaseBranch,
+
+    -- * 'per-spec-closures' subcommand
+    PerSpecClosuresSettings (..),
+    SpecOutput (..),
+    parseSpecOutput,
+    ModuleOverride (..),
+    parseModuleOverride,
+
+    -- * 'per-spec-aggregate' subcommand
+    PerSpecAggregateSettings (..),
   )
 where
 
+import qualified Data.Text as T
 import GHC.Generics (Generic)
 import OptEnvConf
 import Path
 import Paths_sydtest_mutation_driver (version)
+import Test.Syd.Mutation.Driver.ModuleGraph (ModuleName, parseModuleName)
 
 -- | Configuration for one sydtest test suite executable that the driver
 -- spawns as a coverage child and as a mutation child.  The driver builds
@@ -418,6 +431,167 @@ diffSourceParser = do
       | fromStdin -> DiffSourceStdin
       | otherwise -> DiffSourceGitMergeBase base
 
+-- | Settings for the @per-spec-closures@ subcommand.
+data PerSpecClosuresSettings = PerSpecClosuresSettings
+  { -- | Directories of the library's modules.
+    -- When two provide the same file, the first one wins.
+    perSpecClosuresSettingLibraryDirs :: ![Path Abs Dir],
+    -- | Directories the test suite's modules may come from, including the
+    -- test package's own library.
+    -- When two provide the same file, the first one wins.
+    perSpecClosuresSettingTestDirs :: ![Path Abs Dir],
+    -- | The suite's main, relative to the test directory that holds it.
+    perSpecClosuresSettingTestMain :: !(Path Rel File),
+    perSpecClosuresSettingSpecs :: ![SpecOutput],
+    -- | Where the closure of the library modules that no spec imports goes.
+    perSpecClosuresSettingUnreachedOutDir :: !(Path Abs Dir),
+    -- | Where the module graph goes, for looking into what was found.
+    perSpecClosuresSettingGraphOutDir :: !(Path Abs Dir),
+    perSpecClosuresSettingModuleOverrides :: ![ModuleOverride],
+    -- | Packages whose modules come from the source directories, and so must
+    -- not be in the compiler's package set.
+    perSpecClosuresSettingCompiledFromSource :: ![String]
+  }
+  deriving (Show, Eq, Generic)
+
+-- | A spec module and where its closure goes.
+data SpecOutput = SpecOutput
+  { specOutputModule :: !ModuleName,
+    specOutputDir :: !(Path Abs Dir)
+  }
+  deriving (Show, Eq, Generic)
+
+-- | Parse a @MODULE=DIR@ spec output.
+parseSpecOutput :: String -> Either String SpecOutput
+parseSpecOutput s = case break (== '=') s of
+  (m, '=' : d) -> do
+    specOutputModule <- parseModuleName (T.pack m)
+    specOutputDir <- maybe (Left (unwords ["Not an absolute directory:", show d])) Right (parseAbsDir d)
+    pure SpecOutput {..}
+  _ -> Left (unwords ["Expected MODULE=DIR, got:", show s])
+
+-- | A file to use instead of a module's source, to see what an edit to that
+-- module would rerun without making the edit.
+data ModuleOverride = ModuleOverride
+  { moduleOverrideModule :: !ModuleName,
+    moduleOverrideFile :: !(Path Abs File)
+  }
+  deriving (Show, Eq, Generic)
+
+-- | Parse a @MODULE=FILE@ module override.
+parseModuleOverride :: String -> Either String ModuleOverride
+parseModuleOverride s = case break (== '=') s of
+  (m, '=' : f) -> do
+    moduleOverrideModule <- parseModuleName (T.pack m)
+    moduleOverrideFile <- maybe (Left (unwords ["Not an absolute file:", show f])) Right (parseAbsFile f)
+    pure ModuleOverride {..}
+  _ -> Left (unwords ["Expected MODULE=FILE, got:", show s])
+
+-- | Settings for the @per-spec-aggregate@ subcommand.
+data PerSpecAggregateSettings = PerSpecAggregateSettings
+  { -- | Directories of mutation manifests, which together list every
+    -- mutation of the library.
+    perSpecAggregateSettingManifests :: ![Path Abs Dir],
+    -- | Report directories, one per spec.
+    perSpecAggregateSettingReports :: ![Path Abs Dir],
+    perSpecAggregateSettingOutDir :: !(Path Abs Dir)
+  }
+  deriving (Show, Eq, Generic)
+
+perSpecClosuresSettingsParser :: Parser PerSpecClosuresSettings
+perSpecClosuresSettingsParser = do
+  perSpecClosuresSettingLibraryDirs <-
+    many $
+      directoryPathSetting
+        [ help "Directory of the library's modules (may be repeated)",
+          option,
+          long "library-dir",
+          metavar "DIR"
+        ]
+  perSpecClosuresSettingTestDirs <-
+    many $
+      directoryPathSetting
+        [ help "Directory the test suite's modules may come from (may be repeated)",
+          option,
+          long "test-dir",
+          metavar "DIR"
+        ]
+  perSpecClosuresSettingTestMain <-
+    setting
+      [ help "The test suite's main, relative to its test directory",
+        reader $ eitherReader $ \s -> maybe (Left (unwords ["Not a relative file:", show s])) Right (parseRelFile s),
+        option,
+        long "test-main",
+        metavar "FILE",
+        value [relfile|Spec.hs|]
+      ]
+  perSpecClosuresSettingSpecs <-
+    many $
+      setting
+        [ help "A spec module and the directory its closure goes to (may be repeated)",
+          reader $ eitherReader parseSpecOutput,
+          option,
+          long "spec",
+          metavar "MODULE=DIR"
+        ]
+  perSpecClosuresSettingUnreachedOutDir <-
+    directoryPathSetting
+      [ help "Directory the closure of the library modules that no spec imports goes to",
+        option,
+        long "unreached-dir"
+      ]
+  perSpecClosuresSettingGraphOutDir <-
+    directoryPathSetting
+      [ help "Directory the module graph goes to",
+        option,
+        long "graph-dir"
+      ]
+  perSpecClosuresSettingModuleOverrides <-
+    many $
+      setting
+        [ help "Use this file instead of a module's source (may be repeated)",
+          reader $ eitherReader parseModuleOverride,
+          option,
+          long "override",
+          metavar "MODULE=FILE"
+        ]
+  perSpecClosuresSettingCompiledFromSource <-
+    many $
+      setting
+        [ help "A package compiled from these sources, which must not be in the compiler's package set (may be repeated)",
+          reader str,
+          option,
+          long "compiled-from-source",
+          metavar "PNAME"
+        ]
+  pure PerSpecClosuresSettings {..}
+
+perSpecAggregateSettingsParser :: Parser PerSpecAggregateSettings
+perSpecAggregateSettingsParser = do
+  perSpecAggregateSettingManifests <-
+    many $
+      directoryPathSetting
+        [ help "Mutation manifest directory (may be repeated)",
+          option,
+          long "manifest",
+          metavar "DIR"
+        ]
+  perSpecAggregateSettingReports <-
+    many $
+      directoryPathSetting
+        [ help "Report directory of one spec (may be repeated)",
+          option,
+          long "report",
+          metavar "DIR"
+        ]
+  perSpecAggregateSettingOutDir <-
+    directoryPathSetting
+      [ help "Directory to write outcomes.json and tallies.json to",
+        option,
+        long "out-dir"
+      ]
+  pure PerSpecAggregateSettings {..}
+
 -- | Which component kind to enumerate or install: Cabal @executables@ or
 -- @test-suites@.
 data ComponentKind = ComponentExecutables | ComponentTestSuites
@@ -494,6 +668,12 @@ data Dispatch
     -- a diff, using the cached augmented manifest and cached per-suite test
     -- location listings.  No coverage phase; no compilation.
     DispatchDiff !DiffSettings
+  | -- | Split a library and its test suite into one source tree per spec
+    -- module, holding only the files of that spec's import closure.
+    DispatchPerSpecClosures !PerSpecClosuresSettings
+  | -- | Combine the reports of a mutation check split per spec into one
+    -- outcome per mutation.
+    DispatchPerSpecAggregate !PerSpecAggregateSettings
   deriving (Show, Eq, Generic)
 
 dispatchParser :: Parser Dispatch
@@ -538,6 +718,12 @@ dispatchParser =
       command "diff" "Run only the mutations implied by a diff, against cached coverage" $
         withoutConfig $
           DispatchDiff <$> diffSettingsParser,
+      command "per-spec-closures" "Split a library and its test suite into one source tree per spec module" $
+        withoutConfig $
+          DispatchPerSpecClosures <$> perSpecClosuresSettingsParser,
+      command "per-spec-aggregate" "Combine the reports of a per-spec mutation check into one outcome per mutation" $
+        withoutConfig $
+          DispatchPerSpecAggregate <$> perSpecAggregateSettingsParser,
       defaultCommand "run"
     ]
 

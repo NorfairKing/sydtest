@@ -21,6 +21,8 @@ extra-source-files:
     test_resources/diff-run/empty-selection.golden
     test_resources/diff-run/one-survivor-fail.golden
     test_resources/diff-run/one-uncovered-fail.golden
+    test_resources/per-spec-aggregate/outcomes.json
+    test_resources/per-spec-aggregate/tallies.json
 
 source-repository head
   type: git
@@ -34,12 +36,15 @@ library
   hs-source-dirs:
       src
   build-depends:
-      base >=4.7 && <5
+      QuickCheck
+    , base >=4.7 && <5
+    , containers
     , genvalidity
     , genvalidity-containers
     , genvalidity-path
     , genvalidity-text
     , sydtest-mutation-driver
+    , text
   default-language: Haskell2010
 
 test-suite sydtest-mutation-driver-gen-test
@@ -51,8 +56,11 @@ test-suite sydtest-mutation-driver-gen-test
       Test.Syd.Mutation.Driver.CoverageSpec
       Test.Syd.Mutation.Driver.DiffRunSpec
       Test.Syd.Mutation.Driver.DiffSpec
+      Test.Syd.Mutation.Driver.ModuleGraphSpec
       Test.Syd.Mutation.Driver.MutateSpec
       Test.Syd.Mutation.Driver.OptParseSpec
+      Test.Syd.Mutation.Driver.PerSpecAggregateSpec
+      Test.Syd.Mutation.Driver.PerSpecSpec
       Test.Syd.Mutation.Driver.SuitePkgSpec
       Paths_sydtest_mutation_driver_gen
   hs-source-dirs:
@@ -61,7 +69,8 @@ test-suite sydtest-mutation-driver-gen-test
   build-tool-depends:
       sydtest-discover:sydtest-discover
   build-depends:
-      base >=4.7 && <5
+      aeson
+    , base >=4.7 && <5
     , bytestring
     , containers
     , genvalidity-sydtest

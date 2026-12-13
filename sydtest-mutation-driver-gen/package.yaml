@@ -18,11 +18,14 @@ extra-source-files:
 library:
   source-dirs: src
   dependencies:
+  - QuickCheck
+  - containers
   - genvalidity
   - genvalidity-containers
   - genvalidity-path
   - genvalidity-text
   - sydtest-mutation-driver
+  - text
 
 tests:
   sydtest-mutation-driver-gen-test:
@@ -34,6 +37,7 @@ tests:
     - -rtsopts
     - -with-rtsopts=-N
     dependencies:
+    - aeson
     - bytestring
     - containers
     - genvalidity-sydtest

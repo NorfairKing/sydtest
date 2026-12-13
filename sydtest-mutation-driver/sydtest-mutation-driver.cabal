@@ -31,8 +31,11 @@ library
       Test.Syd.Mutation.Driver.Coverage
       Test.Syd.Mutation.Driver.Diff
       Test.Syd.Mutation.Driver.DiffRun
+      Test.Syd.Mutation.Driver.ModuleGraph
       Test.Syd.Mutation.Driver.Mutate
       Test.Syd.Mutation.Driver.OptParse
+      Test.Syd.Mutation.Driver.PerSpec
+      Test.Syd.Mutation.Driver.PerSpecAggregate
       Test.Syd.Mutation.Driver.SuitePkg
   other-modules:
       Paths_sydtest_mutation_driver
@@ -41,6 +44,7 @@ library
   build-depends:
       Cabal >=3.14
     , async
+    , autodocodec
     , base >=4.7 && <5
     , bytestring
     , containers

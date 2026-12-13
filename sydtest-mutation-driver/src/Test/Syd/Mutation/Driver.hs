@@ -48,6 +48,8 @@ import Test.Syd.Mutation.Driver.Coverage (runCoverageMode)
 import Test.Syd.Mutation.Driver.DiffRun (runDiff)
 import Test.Syd.Mutation.Driver.Mutate (runMutationMode)
 import Test.Syd.Mutation.Driver.OptParse
+import Test.Syd.Mutation.Driver.PerSpec (runPerSpecClosures)
+import Test.Syd.Mutation.Driver.PerSpecAggregate (runPerSpecAggregate)
 import Test.Syd.Mutation.Driver.SuitePkg (walkSuitePkgs)
 import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationManifest (..), MutationRecord (..), readManifestDir)
 import Test.Syd.Mutation.Runtime (renderMutationId)
@@ -70,6 +72,8 @@ sydMutationDriver = do
       runAssertScore assertNoneUncovered reportDir mOutDir
     DispatchCoverage settings -> runCoverage settings
     DispatchDiff settings -> runDiff settings
+    DispatchPerSpecClosures settings -> runPerSpecClosures settings
+    DispatchPerSpecAggregate settings -> runPerSpecAggregate settings
 
 -- | Run the mutation phase of one instrumented library against pre-computed
 -- coverage.

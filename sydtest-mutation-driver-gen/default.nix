@@ -1,19 +1,19 @@
-{ mkDerivation, base, bytestring, containers, genvalidity
+{ mkDerivation, aeson, base, bytestring, containers, genvalidity
 , genvalidity-containers, genvalidity-path, genvalidity-sydtest
-, genvalidity-text, lib, path, path-io, safe-coloured-text, sydtest
-, sydtest-discover, sydtest-mutation-driver
-, sydtest-mutation-runtime, text
+, genvalidity-text, lib, path, path-io, QuickCheck
+, safe-coloured-text, sydtest, sydtest-discover
+, sydtest-mutation-driver, sydtest-mutation-runtime, text
 }:
 mkDerivation {
   pname = "sydtest-mutation-driver-gen";
   version = "0.0.0.0";
   src = ./.;
   libraryHaskellDepends = [
-    base genvalidity genvalidity-containers genvalidity-path
-    genvalidity-text sydtest-mutation-driver
+    base containers genvalidity genvalidity-containers genvalidity-path
+    genvalidity-text QuickCheck sydtest-mutation-driver text
   ];
   testHaskellDepends = [
-    base bytestring containers genvalidity-sydtest path path-io
+    aeson base bytestring containers genvalidity-sydtest path path-io
     safe-coloured-text sydtest sydtest-mutation-driver
     sydtest-mutation-runtime text
   ];

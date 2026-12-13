@@ -3,7 +3,7 @@
 , genvalidity-sydtest, genvalidity-sydtest-aeson, genvalidity-text
 , lib, path, path-io, QuickCheck, safe-coloured-text, sydtest
 , sydtest-discover, sydtest-mutation-driver
-, sydtest-mutation-runtime, text
+, sydtest-mutation-runtime, text, typed-process
 }:
 mkDerivation {
   pname = "sydtest-mutation-driver-gen";
@@ -17,7 +17,7 @@ mkDerivation {
     aeson autodocodec base bytestring Cabal containers
     genvalidity-sydtest genvalidity-sydtest-aeson path path-io
     safe-coloured-text sydtest sydtest-mutation-driver
-    sydtest-mutation-runtime text
+    sydtest-mutation-runtime text typed-process
   ];
   testToolDepends = [ sydtest-discover ];
   homepage = "https://github.com/NorfairKing/sydtest#readme";

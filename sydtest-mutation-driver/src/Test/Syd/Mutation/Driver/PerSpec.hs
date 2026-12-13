@@ -304,14 +304,18 @@ packageFiles :: SourceSide -> CabalPackage -> Set SourceFile
 packageFiles side pkg =
   Set.fromList (map (SourceFile side) (cabalPackageCabalFile pkg : cabalPackageShippedFiles pkg))
 
+-- | The packages a component depends on, other than the two compiled here.
+componentExternalDependencies :: PerSpecPackages -> Component -> [String]
+componentExternalDependencies packages@PerSpecPackages {..} c =
+  let homePackages = [cabalPackageName perSpecLibraryPackage, cabalPackageName perSpecTestPackage]
+   in filter (`notElem` homePackages) (maybe [] cabalComponentDependencies (componentInfo packages c))
+
 -- | How to compile one component's modules of a closure as a GHC home
 -- unit, as Cabal would compile the component: with its own flags, seeing
 -- only the packages it depends on.
 unitPlanOf :: PerSpecPackages -> (Component -> Bool) -> Component -> [Text] -> UnitPlan
-unitPlanOf packages@PerSpecPackages {..} present c targets =
+unitPlanOf packages present c targets =
   let info = componentInfo packages c
-      homePackages = [cabalPackageName perSpecLibraryPackage, cabalPackageName perSpecTestPackage]
-      externalDependencies = filter (`notElem` homePackages) (maybe [] cabalComponentDependencies info)
    in UnitPlan
         { unitPlanId = componentUnitId c,
           unitPlanSide = componentSide c,
@@ -324,7 +328,7 @@ unitPlanOf packages@PerSpecPackages {..} present c targets =
                   map (("-I" ++) . fromRelDir) (maybe [] cabalComponentIncludeDirs info),
                   "-i" : map (("-i" ++) . fromRelDir) (componentSearchDirs packages c),
                   ["-hide-all-packages"],
-                  concatMap (\d -> ["-package", d]) externalDependencies,
+                  concatMap (\d -> ["-package", d]) (componentExternalDependencies packages c),
                   -- A closure compiles only some of a component's modules,
                   -- so it need not use every package the component does.
                   ["-Wno-unused-packages"]
@@ -478,13 +482,21 @@ dependencyGraph workDir packages specs = do
     let sideDir d = sourceSideDir (componentSide d)
     let includeFlags = ["-I" ++ fromRelDir (sourceRootDir </> sideDir c </> i) | i <- maybe [] cabalComponentIncludeDirs info]
     let searchDirs = [sideDir d </> s | d <- componentImports packages c, s <- componentSearchDirs packages d]
+    -- GHC also reads the modules of the components this one imports from,
+    -- so it has to see their packages too, and only those: two packages can
+    -- have a module of the same name.
+    -- It does not use all of them for the modules a run reaches.
+    let packageFlags =
+          "-hide-all-packages"
+            : concat [["-package", p] | p <- nub (concatMap (componentExternalDependencies packages) (componentImports packages c))]
+            ++ ["-Wno-unused-packages"]
     graph <-
       if null roots
         then pure (ModuleGraph Map.empty)
         else do
           runProcess_ $
             setWorkingDir (fromAbsDir workDir) $
-              proc "ghc" (ghcDependArgs makefile (maybe [] cabalComponentGhcFlags info ++ includeFlags) searchDirs roots)
+              proc "ghc" (ghcDependArgs makefile (maybe [] cabalComponentGhcFlags info ++ includeFlags ++ packageFlags) searchDirs roots)
           contents <- SB.readFile (fromAbsDir workDir ++ makefile)
           text <- either (die . show) pure (TE.decodeUtf8' contents)
           either die pure (parseDependencyMakefile text)

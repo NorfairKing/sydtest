@@ -52,3 +52,4 @@ tests:
     - sydtest-mutation-driver-gen
     - sydtest-mutation-runtime
     - text
+    - typed-process

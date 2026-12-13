@@ -11,6 +11,7 @@ import qualified Data.Text.IO as T
 import Distribution.Types.Version (mkVersion)
 import Path
 import Path.IO (ensureDir, listDirRecurRel, withSystemTempDir)
+import System.Process.Typed (ExitCodeException (..))
 import Test.Syd
 import Test.Syd.Mutation.Driver.CabalPackage
 import Test.Syd.Mutation.Driver.ModuleGraph
@@ -132,7 +133,31 @@ spec = do
       unreachedClosure examplePackages exampleGraph (Set.fromList (map ModuleName ["BSpec", "CSpec"]))
         `shouldBe` Closure (ClosureNothingToBuild EveryLibraryModuleIsReached) Set.empty
 
-  describe "runPerSpecClosures" $
+  describe "runPerSpecClosures" $ do
+    it "lets GHC see only the packages a component depends on, as Cabal does" $
+      withSystemTempDir "per-spec-closures-test" $ \dir -> do
+        let libDir = dir </> [reldir|lib|]
+            testDir = dir </> [reldir|lib-test|]
+            write d f contents = do
+              ensureDir (parent (d </> f))
+              SB.writeFile (fromAbsFile (d </> f)) contents
+        write libDir [relfile|lib.cabal|] "cabal-version: 2.0\nname: lib\nversion: 0.1\nbuild-type: Simple\nlibrary\n  exposed-modules: A\n  hs-source-dirs: src\n  build-depends: base\n  default-language: Haskell2010\n"
+        -- containers is in the compiler's package set, but not in the
+        -- library's build-depends.
+        write libDir [relfile|src/A.hs|] "module A where\nimport Data.Map ()\n"
+        write testDir [relfile|lib-test.cabal|] "cabal-version: 2.0\nname: lib-test\nversion: 0.1\nbuild-type: Simple\ntest-suite lib-test-suite\n  type: exitcode-stdio-1.0\n  main-is: Spec.hs\n  hs-source-dirs: test\n  build-depends: base, lib\n  default-language: Haskell2010\n"
+        write testDir [relfile|test/Spec.hs|] "{-# OPTIONS_GHC -F -pgmF sydtest-discover #-}\n"
+        runPerSpecClosures
+          PerSpecClosuresSettings
+            { perSpecClosuresSettingLibrary = PackageSource "lib" libDir,
+              perSpecClosuresSettingTestPackage = PackageSource "lib-test" testDir,
+              perSpecClosuresSettingTestSuite = Nothing,
+              perSpecClosuresSettingSpecs = [],
+              perSpecClosuresSettingUnreachedOutDir = dir </> [reldir|out/unreached|],
+              perSpecClosuresSettingGraphOutDir = dir </> [reldir|out/graph|],
+              perSpecClosuresSettingModuleOverrides = []
+            }
+          `shouldThrow` (\ExitCodeException {} -> True)
     it "reads the packages' .cabal files, and writes each spec's closure with the flags of its components" $
       withSystemTempDir "per-spec-closures-test" $ \dir -> do
         let libDir = dir </> [reldir|lib|]

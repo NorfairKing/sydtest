@@ -161,7 +161,7 @@ let
               inherit configFile ghcMemLimit coreLint;
             }
             super.${pkg})
-          (_: {
+          (_: leanAttrs // {
             # The source of the package as the project builds it outside this
             # check; see 'builtTestPkg'.
             src = haskellPackages.${pkg}.src;
@@ -171,8 +171,43 @@ let
       })
       libraryPackages);
 
+  instrumentedLinksOf = deps: builtins.concatMap
+    (d: if builtins.isAttrs d then d.mutationInstrumentedLinks or [ ] else [ ])
+    deps;
+
+  # What every package this check compiles again leaves out, because nothing
+  # in a mutation run uses it.  None of it changes the code that runs.
+  leanAttrs = {
+    # Building the profiling library compiles every module a second time.
+    enableLibraryProfiling = false;
+    doHaddock = false;
+  };
+
+  # Every package whose library links an instrumented library is compiled
+  # again for this check, and is built lean.
+  #
+  # This has to cover every such package rather than only the instrumented
+  # ones: a library built with profiling needs the profiling libraries of
+  # everything it links.  So whether a package is built this way follows its
+  # library dependencies, starting from the instrumented libraries (see
+  # nix/addManifest.nix), which carry the same marker.
+  #
+  # Only library dependencies count, because executables and test suites are
+  # not built for profiling; following test dependencies as well would also
+  # make the marker depend on cycles through test suites.
+  leanBuildOverride = _: super: {
+    mkDerivation = args:
+      let
+        libraryDeps = (args.libraryHaskellDepends or [ ]) ++ (args.buildDepends or [ ]);
+        linked = pkgs.lib.unique (instrumentedLinksOf libraryDeps);
+      in
+      super.mkDerivation (args // pkgs.lib.optionalAttrs (linked != [ ]) (leanAttrs // {
+        passthru = (args.passthru or { }) // { mutationInstrumentedLinks = linked; };
+      }));
+  };
+
   instrumentedHaskellPackages = haskellPackages.extend
-    (pkgs.lib.composeExtensions addRuntimeOverride addManifestOverride);
+    (pkgs.lib.composeManyExtensions [ leanBuildOverride addRuntimeOverride addManifestOverride ]);
 
   # Build a test package with doCheck=true so Cabal compiles every
   # test-suite, then copy each test executable to
@@ -190,7 +225,7 @@ let
     (pkgs.haskell.lib.overrideCabal
       (pkgs.haskell.lib.dontBenchmark
         (pkgs.haskell.lib.doCheck instrumentedHaskellPackages.${pkgName}))
-      (old: {
+      (old: leanAttrs // {
         checkPhase = "";
         # The source of the package as the project builds it outside this
         # check.  With 'buildFromSdist', the instrumented package set would

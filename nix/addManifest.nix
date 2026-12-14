@@ -46,6 +46,18 @@ in
   # the per-component plugin options, causing exception modules to be
   # instrumented despite being listed in 'exceptions'.
   doHaddock = false;
+  # Nothing runs the instrumented library with profiling, and building it
+  # would compile every module twice.
+  # Packages that link this library are built without profiling in
+  # nix/mutationCheck.nix, following the 'mutationInstrumentedLinks' marker,
+  # because a profiling build of them would need this library's profiling
+  # build.
+  # The marker names the instrumented libraries a package links, this one
+  # included.
+  enableLibraryProfiling = false;
+  passthru = (old.passthru or { }) // {
+    mutationInstrumentedLinks = (old.passthru.mutationInstrumentedLinks or [ ]) ++ [ old.pname ];
+  };
   # Disable static libraries: building .a archives is unnecessary for
   # mutation testing and slows the build without benefit.
   enableStaticLibraries = false;

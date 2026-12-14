@@ -21,6 +21,7 @@ extra-source-files:
     test_resources/diff-run/empty-selection.golden
     test_resources/diff-run/one-survivor-fail.golden
     test_resources/diff-run/one-uncovered-fail.golden
+    test_resources/package-db/sydtest-mutation-example-cross-0.0.0.0-GTuEBjHhiwEHdlxCV3GKQq.conf
 
 source-repository head
   type: git
@@ -54,6 +55,7 @@ test-suite sydtest-mutation-driver-gen-test
       Test.Syd.Mutation.Driver.MutateSpec
       Test.Syd.Mutation.Driver.OptParseSpec
       Test.Syd.Mutation.Driver.SuitePkgSpec
+      Test.Syd.Mutation.Driver.UnitIdSpec
       Paths_sydtest_mutation_driver_gen
   hs-source-dirs:
       test
@@ -62,6 +64,7 @@ test-suite sydtest-mutation-driver-gen-test
       sydtest-discover:sydtest-discover
   build-depends:
       Cabal
+    , QuickCheck
     , base >=4.7 && <5
     , bytestring
     , containers

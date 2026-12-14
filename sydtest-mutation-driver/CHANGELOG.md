@@ -6,6 +6,9 @@
 
 * A `build-type` subcommand, which prints the build type Cabal builds a
   package with, also when its cabal file leaves it out.
+* A `unit-id` subcommand, which prints the unit id of the only library
+  registered in a package database directory, and fails unless there is
+  exactly one.
 
 ### Changed
 

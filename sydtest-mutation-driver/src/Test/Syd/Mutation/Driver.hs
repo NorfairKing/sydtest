@@ -49,6 +49,7 @@ import Test.Syd.Mutation.Driver.DiffRun (runDiff)
 import Test.Syd.Mutation.Driver.Mutate (runMutationMode)
 import Test.Syd.Mutation.Driver.OptParse
 import Test.Syd.Mutation.Driver.SuitePkg (walkSuitePkgs)
+import Test.Syd.Mutation.Driver.UnitId (runUnitId)
 import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationManifest (..), MutationRecord (..), readManifestDir)
 import Test.Syd.Mutation.Runtime (renderMutationId)
 import Test.Syd.Mutation.TestBaselineMap (writeTestBaselineMapDir)
@@ -67,6 +68,7 @@ sydMutationDriver = do
     DispatchInstallComponents kind cabalFile outDir ->
       runInstallComponents kind cabalFile outDir
     DispatchBuildType pname -> runBuildType pname
+    DispatchUnitId packageDb -> runUnitId packageDb
     DispatchAssertScore assertNoneUncovered reportDir mOutDir ->
       runAssertScore assertNoneUncovered reportDir mOutDir
     DispatchCoverage settings -> runCoverage settings

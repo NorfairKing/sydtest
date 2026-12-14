@@ -477,6 +477,10 @@ data Dispatch
     -- 'Test.Syd.Mutation.Driver.Components.findCabalFile' relative to the
     -- driver's current working directory.
     DispatchBuildType !String
+  | -- | Print the unit id of the only library registered in a package
+    -- database directory.  Used by the Nix harness to configure a build with
+    -- the unit id of an earlier build of the same library.
+    DispatchUnitId !(Path Abs Dir)
   | -- | Check a @report.json@ for survivors and (optionally) uncovered
     -- mutations.  Exits non-zero on assertion failure.  On success,
     -- when 'Just' an output directory is given, symlink @report.txt@
@@ -522,6 +526,9 @@ dispatchParser =
       command "build-type" "Print the build type of a cabal file, after Cabal's defaulting rules" $
         withoutConfig $
           DispatchBuildType <$> pnameArgument,
+      command "unit-id" "Print the unit id of the only library registered in a package database" $
+        withoutConfig $
+          DispatchUnitId <$> absDirArgument "Package database directory, such as an installed package's package.conf.d",
       command "assert-score" "Check a mutation-run report for survivors and (optionally) uncovered mutations" $
         withoutConfig $
           DispatchAssertScore

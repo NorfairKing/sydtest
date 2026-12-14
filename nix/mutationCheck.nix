@@ -165,6 +165,15 @@ let
             # The source of the package as the project builds it outside this
             # check; see 'builtTestPkg'.
             src = haskellPackages.${pkg}.src;
+          } // pkgs.lib.optionalAttrs (builtins.elem pkg testPackages) {
+            # Kept for 'builtTestPkg' to start from, which it does only when
+            # 'reusesInstrumentBuild' says so.
+            # Keeping it in the other cases costs nothing, because then this
+            # build is not built.
+            # Keeping it under that condition instead would make this package
+            # set depend on itself, because the condition reads the set.
+            doInstallIntermediates = true;
+            enableSeparateIntermediatesOutput = true;
           })).overrideAttrs (_: {
           name = "${name}-instrument-${pkg}";
         }));
@@ -209,6 +218,27 @@ let
   instrumentedLinksOf = deps: builtins.concatMap
     (d: if builtins.isAttrs d then d.mutationInstrumentedLinks or [ ] else [ ])
     deps;
+
+  # The names of the instrumented libraries that something this check builds,
+  # other than the library itself, links.
+  # Such a library's 'instrument' build is built anyway.
+  linkedInstrumented = builtins.concatMap
+    (pkg:
+      let
+        deps = (pkgs.haskell.lib.doCheck instrumentedHaskellPackages.${pkg}).getCabalDeps;
+      in
+      instrumentedLinksOf (deps.libraryHaskellDepends ++ deps.buildDepends ++ deps.executableHaskellDepends
+        ++ pkgs.lib.optionals (builtins.elem pkg testPackages) deps.testHaskellDepends))
+    (pkgs.lib.unique (libraryPackages ++ testPackages));
+
+  # Whether the test-suite build of an instrumented package starts from its
+  # 'instrument' build, instead of compiling the library a second time.
+  # Only when that build is built anyway: otherwise the test-suite build is
+  # the only build of the library, and starting from another one would add one.
+  reusesInstrumentBuild = pkg:
+    builtins.elem pkg libraryPackages
+    && builtins.elem pkg testPackages
+    && builtins.elem instrumentedHaskellPackages.${pkg}.pname linkedInstrumented;
 
   # What every package this check compiles again leaves out, because nothing
   # in a mutation run uses it.  None of it changes the code that runs.
@@ -257,6 +287,12 @@ let
   instrumentedHaskellPackages = haskellPackages.extend
     (pkgs.lib.composeManyExtensions [ leanBuildOverride addRuntimeOverride addManifestOverride ]);
 
+  # The package database that the Haskell builder installs a library's
+  # registration into, as its 'mkGhcLibdir' computes it.
+  packageDbOf = drv:
+    let inherit (haskellPackages) ghc; in
+    "${drv}/lib/${ghc.targetPrefix}${ghc.haskellCompilerName}${pkgs.lib.optionalString (ghc ? hadrian) "/lib"}/package.conf.d";
+
   # Build a test package with doCheck=true so Cabal compiles every
   # test-suite, then copy each test executable to
   # @$out/test/<test-suite-name>@ in postInstall.  Cabal's 'copy' command
@@ -274,6 +310,26 @@ let
       (pkgs.haskell.lib.dontBenchmark
         (pkgs.haskell.lib.doCheck instrumentedHaskellPackages.${pkgName}))
       (old: leanAttrs // {
+        doInstallIntermediates = false;
+        enableSeparateIntermediatesOutput = false;
+      } // pkgs.lib.optionalAttrs (reusesInstrumentBuild pkgName) {
+        # Start from the compiled library of the 'instrument' build, so GHC
+        # finds every module of it up to date and compiles only the test
+        # suites.
+        previousIntermediates = instrumentedHaskellPackages.${pkgName}.intermediates;
+        # Cabal derives the library's unit id from the configuration, which
+        # '--enable-tests' changes, and GHC compiles a module again when the
+        # unit id it is compiled for differs.
+        # Taking the 'instrument' build's unit id also leaves the test
+        # executables with one copy of the library, instead of this one and
+        # the one that the libraries they link were built against.
+        preConfigure = (old.preConfigure or "") + ''
+          unitId="$(${driver}/bin/sydtest-mutation-driver unit-id \
+            "${packageDbOf instrumentedHaskellPackages.${pkgName}}")"
+          echo "mutation-nix: starting from the library compiled by the 'instrument' build, unit id $unitId"
+          configureFlags+=" --ipid=$unitId"
+        '';
+      } // {
         checkPhase = "";
         # The source of the package as the project builds it outside this
         # check.  With 'buildFromSdist', the instrumented package set would
@@ -305,14 +361,14 @@ let
   # check needs anyway.
   #
   # A package whose test suites are run here is built a second time with
-  # '--enable-tests', because that is what produces the test executables, and
-  # that build compiles the instrumented library again from the same source
-  # with the same flags.  Its manifest is therefore the same manifest, so
-  # taking it from there leaves the library compiled once instead of twice.
-  # For a library whose suites are somebody else's, there is no such build and
-  # the instrument-only one is all there is.
+  # '--enable-tests', because that is what produces the test executables.
+  # When nothing else links its 'instrument' build, that build is not built,
+  # and the second one compiles the library, from the same source with the
+  # same flags, so it writes the same manifest.
+  # Otherwise the second one starts from the first one's compiled library (see
+  # 'reusesInstrumentBuild'), so only the first one writes a manifest.
   manifestFor = pkg:
-    if builtins.elem pkg testPackages
+    if builtins.elem pkg testPackages && !(reusesInstrumentBuild pkg)
     then (builtTestPkg pkg).manifest
     else instrumentedHaskellPackages.${pkg}.manifest;
 

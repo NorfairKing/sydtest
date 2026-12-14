@@ -35,6 +35,7 @@ tests:
     - -with-rtsopts=-N
     dependencies:
     - Cabal
+    - QuickCheck
     - bytestring
     - containers
     - genvalidity-sydtest

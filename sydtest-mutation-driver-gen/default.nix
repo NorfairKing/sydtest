@@ -1,8 +1,8 @@
 { mkDerivation, base, bytestring, Cabal, containers, genvalidity
 , genvalidity-containers, genvalidity-path, genvalidity-sydtest
-, genvalidity-text, lib, path, path-io, safe-coloured-text, sydtest
-, sydtest-discover, sydtest-mutation-driver
-, sydtest-mutation-runtime, text
+, genvalidity-text, lib, path, path-io, QuickCheck
+, safe-coloured-text, sydtest, sydtest-discover
+, sydtest-mutation-driver, sydtest-mutation-runtime, text
 }:
 mkDerivation {
   pname = "sydtest-mutation-driver-gen";
@@ -14,7 +14,7 @@ mkDerivation {
   ];
   testHaskellDepends = [
     base bytestring Cabal containers genvalidity-sydtest path path-io
-    safe-coloured-text sydtest sydtest-mutation-driver
+    QuickCheck safe-coloured-text sydtest sydtest-mutation-driver
     sydtest-mutation-runtime text
   ];
   testToolDepends = [ sydtest-discover ];

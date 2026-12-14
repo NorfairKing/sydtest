@@ -67,4 +67,16 @@ in
     libraries = [ "sydtest-mutation-example-cross" ];
     tests = [ "sydtest-mutation-example-gen" ];
   };
+
+  # A package that is instrumented and whose own test suite is run, as in
+  # 'packages', while another package of the check links its library and it
+  # has an executable.
+  # Only its own test suite kills every mutation, so 'assertAllKilled' (the
+  # default) fails the build if that suite is not run against the
+  # instrumented library.
+  mutation-sydtest-mutation-example-self = mutationCheck {
+    name = "sydtest-mutation-example-self";
+    packages = [ "sydtest-mutation-example-self" ];
+    tests = [ "sydtest-mutation-example-self-client" ];
+  };
 }

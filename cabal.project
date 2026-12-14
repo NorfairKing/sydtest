@@ -29,6 +29,8 @@ packages:
   sydtest-mutation-example
   sydtest-mutation-example-cross
   sydtest-mutation-example-gen
+  sydtest-mutation-example-self
+  sydtest-mutation-example-self-client
 
 program-options
   ghc-options: -Wall -Wincomplete-uni-patterns -Wincomplete-record-updates -Wpartial-fields -Widentities -Wredundant-constraints -Wcpp-undef -Wunused-packages -O0

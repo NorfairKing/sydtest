@@ -61,6 +61,8 @@
             "sydtest-mutation-example"
             "sydtest-mutation-example-cross"
             "sydtest-mutation-example-gen"
+            "sydtest-mutation-example-self"
+            "sydtest-mutation-example-self-client"
             "sydtest-test"
           ];
         };

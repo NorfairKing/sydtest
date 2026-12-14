@@ -95,6 +95,8 @@ let
     "sydtest-mutation-example" = sydtestPkg "sydtest-mutation-example";
     "sydtest-mutation-example-cross" = sydtestPkg "sydtest-mutation-example-cross";
     "sydtest-mutation-example-gen" = sydtestPkg "sydtest-mutation-example-gen";
+    "sydtest-mutation-example-self" = sydtestPkg "sydtest-mutation-example-self";
+    "sydtest-mutation-example-self-client" = sydtestPkg "sydtest-mutation-example-self-client";
     "sydtest-mutation-plugin" = sydtestPkg "sydtest-mutation-plugin";
     "sydtest-mutation-runtime" = sydtestPkg "sydtest-mutation-runtime";
     "sydtest-persistent" = sydtestPkg "sydtest-persistent";

@@ -161,7 +161,7 @@ let
               inherit configFile ghcMemLimit coreLint;
             }
             super.${pkg})
-          (_: leanAttrs // {
+          (_: leanLibraryAttrs // {
             # The source of the package as the project builds it outside this
             # check; see 'builtTestPkg'.
             src = haskellPackages.${pkg}.src;
@@ -188,6 +188,14 @@ let
     enableStaticLibraries = false;
   };
 
+  # The same for a package that is only linked here: its test suites and
+  # benchmarks are never run, only those of the test packages, which
+  # 'builtTestPkg' builds separately.
+  leanLibraryAttrs = leanAttrs // {
+    doCheck = false;
+    doBenchmark = false;
+  };
+
   # Every package whose library links an instrumented library is compiled
   # again for this check, and is built lean.
   #
@@ -206,7 +214,7 @@ let
         libraryDeps = (args.libraryHaskellDepends or [ ]) ++ (args.buildDepends or [ ]);
         linked = pkgs.lib.unique (instrumentedLinksOf libraryDeps);
       in
-      super.mkDerivation (args // pkgs.lib.optionalAttrs (linked != [ ]) (leanAttrs // {
+      super.mkDerivation (args // pkgs.lib.optionalAttrs (linked != [ ]) (leanLibraryAttrs // {
         passthru = (args.passthru or { }) // { mutationInstrumentedLinks = linked; };
       }));
   };

@@ -155,11 +155,17 @@ let
         # Rename the instrumented-library compile derivation so the build log
         # says which phase ('instrument') and package it is, instead of the
         # bare '<pname>-<version>' the Haskell builder would give it.
-        value = (addManifest
-          {
-            inherit configFile ghcMemLimit coreLint;
-          }
-          super.${pkg}).overrideAttrs (_: {
+        value = (pkgs.haskell.lib.overrideCabal
+          (addManifest
+            {
+              inherit configFile ghcMemLimit coreLint;
+            }
+            super.${pkg})
+          (_: {
+            # The source of the package as the project builds it outside this
+            # check; see 'builtTestPkg'.
+            src = haskellPackages.${pkg}.src;
+          })).overrideAttrs (_: {
           name = "${name}-instrument-${pkg}";
         });
       })
@@ -186,6 +192,12 @@ let
         (pkgs.haskell.lib.doCheck instrumentedHaskellPackages.${pkgName}))
       (old: {
         checkPhase = "";
+        # The source of the package as the project builds it outside this
+        # check.  With 'buildFromSdist', the instrumented package set would
+        # otherwise make the sdist again, because making it depends on the
+        # package's dependencies, which here include instrumented libraries;
+        # the contents are the same either way.
+        src = haskellPackages.${pkgName}.src;
         postInstall = ''
           ${driver}/bin/sydtest-mutation-driver install-components \
             test-suites "${old.pname}" "$out/test"
@@ -218,7 +230,7 @@ let
   # spawning it (so golden files and data files resolve via relative paths
   # just as they would during a Cabal 'checkPhase').
   #
-  # The instrumented package's 'src' is an sdist tarball
+  # The test package's 'src' is an sdist tarball
   # (haskellPackages.buildFromSdist wraps it), so we have to unpack
   # it before the driver can cd into the directory.  'pkgs.srcOnly' is
   # the nixpkgs helper for exactly this: unpack a src to a derivation
@@ -226,7 +238,7 @@ let
   unpackedSrcFor = pkgName:
     pkgs.srcOnly {
       name = "${name}-resource-${pkgName}";
-      src = instrumentedHaskellPackages.${pkgName}.src;
+      src = (builtTestPkg pkgName).src;
       stdenv = pkgs.stdenvNoCC;
     };
 

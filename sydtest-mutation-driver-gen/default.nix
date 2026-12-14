@@ -2,7 +2,7 @@
 , genvalidity-containers, genvalidity-path, genvalidity-sydtest
 , genvalidity-text, lib, path, path-io, QuickCheck
 , safe-coloured-text, sydtest, sydtest-discover
-, sydtest-mutation-driver, sydtest-mutation-runtime, text
+, sydtest-mutation-driver, sydtest-mutation-runtime, text, unix
 }:
 mkDerivation {
   pname = "sydtest-mutation-driver-gen";
@@ -10,7 +10,7 @@ mkDerivation {
   src = ./.;
   libraryHaskellDepends = [
     base genvalidity genvalidity-containers genvalidity-path
-    genvalidity-text sydtest-mutation-driver
+    genvalidity-text path sydtest-mutation-driver unix
   ];
   testHaskellDepends = [
     base bytestring Cabal containers genvalidity-sydtest path path-io

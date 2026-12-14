@@ -8,7 +8,7 @@ import Data.List (isInfixOf)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map.Strict as Map
 import Path (fromAbsFile, fromRelFile, parseAbsDir, relfile, (</>))
-import Path.IO (canonicalizePath, getPermissions, listDirRel, setOwnerExecutable, setPermissions, withSystemTempDir)
+import Path.IO (canonicalizePath, listDirRel, withSystemTempDir)
 import Test.Syd
 import Test.Syd.Mutation.AugmentedManifest
   ( AugmentedManifest (..),
@@ -23,6 +23,7 @@ import Test.Syd.Mutation.AugmentedManifest
     readAugmentedManifestFile,
     writeAugmentedManifestFile,
   )
+import Test.Syd.Mutation.Driver.Executable (writeExecutableFile)
 import Test.Syd.Mutation.Driver.Mutate (UnknownCoveringSuite (..), runMutationMode, scheduleGroups, writeChildTask)
 import Test.Syd.Mutation.Driver.OptParse (SuiteConfig (..))
 import Test.Syd.Mutation.Manifest (controlOperatorName)
@@ -188,11 +189,9 @@ runMutationModeSpec = do
               exeFile = manifestDir </> [relfile|suite-exe|]
           -- A suite exe that ignores the driver's args, records its working
           -- directory, and exits 0 (so the mutation "survives").
-          writeFile
-            (fromAbsFile exeFile)
+          writeExecutableFile
+            exeFile
             (unlines ["#!/bin/sh", "pwd -P > '" ++ fromAbsFile cwdFile ++ "'", "exit 0"])
-          perms <- getPermissions exeFile
-          setPermissions exeFile (setOwnerExecutable True perms)
           let record =
                 AugmentedMutationRecord
                   { augmentedMutationRecordId = MutationId ["M", "Op", "1", "1", "2"],
@@ -279,9 +278,7 @@ runMutationModeSpec = do
     withSystemTempDir "control-pass-manifest" $ \manifestDir ->
       withSystemTempDir "control-pass-out" $ \outDir -> do
         let exeFile = manifestDir </> [relfile|suite-exe|]
-        writeFile (fromAbsFile exeFile) (unlines ["#!/bin/sh", "exit 0"])
-        perms <- getPermissions exeFile
-        setPermissions exeFile (setOwnerExecutable True perms)
+        writeExecutableFile exeFile (unlines ["#!/bin/sh", "exit 0"])
         let record =
               AugmentedMutationRecord
                 { augmentedMutationRecordId = MutationId ["M", "Control", "1", "1", "2", "no-op", "0"],
@@ -332,9 +329,7 @@ runMutationModeSpec = do
     withSystemTempDir "control-fail-manifest" $ \manifestDir ->
       withSystemTempDir "control-fail-out" $ \outDir -> do
         let exeFile = manifestDir </> [relfile|suite-exe|]
-        writeFile (fromAbsFile exeFile) (unlines ["#!/bin/sh", "exit 1"])
-        perms <- getPermissions exeFile
-        setPermissions exeFile (setOwnerExecutable True perms)
+        writeExecutableFile exeFile (unlines ["#!/bin/sh", "exit 1"])
         let record =
               AugmentedMutationRecord
                 { augmentedMutationRecordId = MutationId ["M", "Control", "1", "1", "2", "no-op", "0"],
@@ -385,11 +380,9 @@ runMutationModeSpec = do
     withSystemTempDir "mutate-control-manifest" $ \manifestDir ->
       withSystemTempDir "mutate-control-out" $ \outDir -> do
         let exeFile = manifestDir </> [relfile|suite-exe|]
-        writeFile
-          (fromAbsFile exeFile)
+        writeExecutableFile
+          exeFile
           (unlines ["#!/bin/sh", "echo 'FAIL the flaky one'", "exit 1"])
-        perms <- getPermissions exeFile
-        setPermissions exeFile (setOwnerExecutable True perms)
         let record =
               AugmentedMutationRecord
                 { augmentedMutationRecordId = MutationId ["M", "Control", "1", "1", "2"],
@@ -445,11 +438,9 @@ runMutationModeSpec = do
     withSystemTempDir "mutate-killed-manifest" $ \manifestDir ->
       withSystemTempDir "mutate-killed-out" $ \outDir -> do
         let exeFile = manifestDir </> [relfile|suite-exe|]
-        writeFile
-          (fromAbsFile exeFile)
+        writeExecutableFile
+          exeFile
           (unlines ["#!/bin/sh", "echo 'killed it'", "exit 1"])
-        perms <- getPermissions exeFile
-        setPermissions exeFile (setOwnerExecutable True perms)
         let record =
               AugmentedMutationRecord
                 { augmentedMutationRecordId = MutationId ["M", "Op", "1", "1", "2"],
@@ -507,8 +498,8 @@ runMutationModeSpec = do
       withSystemTempDir "overrun-retry-out" $ \outDir -> do
         let exeFile = manifestDir </> [relfile|suite-exe|]
             slowOnceFile = manifestDir </> [relfile|slow-once|]
-        writeFile
-          (fromAbsFile exeFile)
+        writeExecutableFile
+          exeFile
           ( unlines
               [ "#!/bin/sh",
                 "if [ ! -e '" ++ fromAbsFile slowOnceFile ++ "' ]; then",
@@ -518,8 +509,6 @@ runMutationModeSpec = do
                 "exit 0"
               ]
           )
-        perms <- getPermissions exeFile
-        setPermissions exeFile (setOwnerExecutable True perms)
         let record =
               AugmentedMutationRecord
                 { augmentedMutationRecordId = MutationId ["M", "Op", "1", "1", "2"],
@@ -569,9 +558,7 @@ runMutationModeSpec = do
     withSystemTempDir "overrun-tally-manifest" $ \manifestDir ->
       withSystemTempDir "overrun-tally-out" $ \outDir -> do
         let exeFile = manifestDir </> [relfile|suite-exe|]
-        writeFile (fromAbsFile exeFile) (unlines ["#!/bin/sh", "sleep 5", "exit 0"])
-        perms <- getPermissions exeFile
-        setPermissions exeFile (setOwnerExecutable True perms)
+        writeExecutableFile exeFile (unlines ["#!/bin/sh", "sleep 5", "exit 0"])
         let record =
               AugmentedMutationRecord
                 { augmentedMutationRecordId = MutationId ["M", "Op", "1", "1", "2"],

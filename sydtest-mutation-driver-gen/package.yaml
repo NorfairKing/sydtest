@@ -22,7 +22,9 @@ library:
   - genvalidity-containers
   - genvalidity-path
   - genvalidity-text
+  - path
   - sydtest-mutation-driver
+  - unix
 
 tests:
   sydtest-mutation-driver-gen-test:

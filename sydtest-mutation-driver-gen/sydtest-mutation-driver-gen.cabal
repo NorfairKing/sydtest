@@ -29,6 +29,7 @@ source-repository head
 
 library
   exposed-modules:
+      Test.Syd.Mutation.Driver.Executable
       Test.Syd.Mutation.Driver.Gen
   other-modules:
       Paths_sydtest_mutation_driver_gen
@@ -40,7 +41,9 @@ library
     , genvalidity-containers
     , genvalidity-path
     , genvalidity-text
+    , path
     , sydtest-mutation-driver
+    , unix
   default-language: Haskell2010
 
 test-suite sydtest-mutation-driver-gen-test

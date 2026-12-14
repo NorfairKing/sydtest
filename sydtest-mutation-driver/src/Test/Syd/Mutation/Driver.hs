@@ -43,7 +43,7 @@ import Test.Syd.Mutation.AugmentedManifest
     writeAugmentedManifestFile,
   )
 import Test.Syd.Mutation.Driver.AssertScore (runAssertScore)
-import Test.Syd.Mutation.Driver.Components (runInstallComponents, runListComponents)
+import Test.Syd.Mutation.Driver.Components (runBuildType, runInstallComponents, runListComponents)
 import Test.Syd.Mutation.Driver.Coverage (runCoverageMode)
 import Test.Syd.Mutation.Driver.DiffRun (runDiff)
 import Test.Syd.Mutation.Driver.Mutate (runMutationMode)
@@ -66,6 +66,7 @@ sydMutationDriver = do
     DispatchListComponents kind cabalFile -> runListComponents kind cabalFile
     DispatchInstallComponents kind cabalFile outDir ->
       runInstallComponents kind cabalFile outDir
+    DispatchBuildType pname -> runBuildType pname
     DispatchAssertScore assertNoneUncovered reportDir mOutDir ->
       runAssertScore assertNoneUncovered reportDir mOutDir
     DispatchCoverage settings -> runCoverage settings

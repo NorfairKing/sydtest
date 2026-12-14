@@ -471,6 +471,12 @@ data Dispatch
     -- 'Test.Syd.Mutation.Driver.Components.findCabalFile' relative to
     -- the driver's current working directory.
     DispatchInstallComponents !ComponentKind !String !(Path Abs Dir)
+  | -- | Print the build type Cabal builds a package with, including when its
+    -- cabal file leaves it out.  Used by the Nix harness to decide whether a
+    -- package can use the default @Setup@.  The cabal file is looked up by
+    -- 'Test.Syd.Mutation.Driver.Components.findCabalFile' relative to the
+    -- driver's current working directory.
+    DispatchBuildType !String
   | -- | Check a @report.json@ for survivors and (optionally) uncovered
     -- mutations.  Exits non-zero on assertion failure.  On success,
     -- when 'Just' an output directory is given, symlink @report.txt@
@@ -513,6 +519,9 @@ dispatchParser =
             <$> componentKindSetting
             <*> pnameArgument
             <*> absDirArgument "Output directory to copy executables into",
+      command "build-type" "Print the build type of a cabal file, after Cabal's defaulting rules" $
+        withoutConfig $
+          DispatchBuildType <$> pnameArgument,
       command "assert-score" "Check a mutation-run report for survivors and (optionally) uncovered mutations" $
         withoutConfig $
           DispatchAssertScore

@@ -1,4 +1,4 @@
-{ mkDerivation, base, bytestring, containers, genvalidity
+{ mkDerivation, base, bytestring, Cabal, containers, genvalidity
 , genvalidity-containers, genvalidity-path, genvalidity-sydtest
 , genvalidity-text, lib, path, path-io, safe-coloured-text, sydtest
 , sydtest-discover, sydtest-mutation-driver
@@ -13,7 +13,7 @@ mkDerivation {
     genvalidity-text sydtest-mutation-driver
   ];
   testHaskellDepends = [
-    base bytestring containers genvalidity-sydtest path path-io
+    base bytestring Cabal containers genvalidity-sydtest path path-io
     safe-coloured-text sydtest sydtest-mutation-driver
     sydtest-mutation-runtime text
   ];

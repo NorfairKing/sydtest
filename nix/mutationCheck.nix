@@ -155,7 +155,7 @@ let
         # Rename the instrumented-library compile derivation so the build log
         # says which phase ('instrument') and package it is, instead of the
         # bare '<pname>-<version>' the Haskell builder would give it.
-        value = (pkgs.haskell.lib.overrideCabal
+        value = withPrebuiltSetup ((pkgs.haskell.lib.overrideCabal
           (addManifest
             {
               inherit configFile ghcMemLimit coreLint;
@@ -167,9 +167,44 @@ let
             src = haskellPackages.${pkg}.src;
           })).overrideAttrs (_: {
           name = "${name}-instrument-${pkg}";
-        });
+        }));
       })
       libraryPackages);
+
+  # The 'Setup' executable that every package with 'build-type: Simple' would
+  # otherwise compile for itself, about a second per derivation.
+  # It is compiled by the same compiler, against the same Cabal, from the same
+  # program as the Haskell builder's default Setup.hs.
+  prebuiltSetup = pkgs.runCommand "mutation-prebuilt-setup"
+    { nativeBuildInputs = [ haskellPackages.buildHaskellPackages.ghc ]; } ''
+    cp ${builtins.toFile "Setup.hs" ''
+      import Distribution.Simple
+      main = defaultMain
+    ''} Setup.hs
+    mkdir build
+    ghc -threaded --make -o "$out" -odir build -hidir build Setup.hs
+  '';
+
+  # Use 'prebuiltSetup' instead of compiling the package's own Setup.hs when
+  # the package's build type says Setup.hs is not used: an sdist ships one
+  # either way.
+  # The driver reads the build type with Cabal, because a cabal file may leave
+  # it out and Cabal then decides it.
+  # This is an 'overrideAttrs' because the Haskell builder takes no argument
+  # for the phase, so it has to be applied after every 'overrideCabal'.
+  withPrebuiltSetup = drv:
+    if drv.getCabalDeps.setupHaskellDepends != [ ] then drv else
+    drv.overrideAttrs (old: {
+      compileBuildDriverPhase = ''
+        buildType="$(${driver}/bin/sydtest-mutation-driver build-type "${old.pname}")"
+        if [ "$buildType" = Simple ]; then
+          echo "mutation-nix: using the prebuilt Setup"
+          cp ${prebuiltSetup} Setup
+        else
+          ${old.compileBuildDriverPhase}
+        fi
+      '';
+    });
 
   instrumentedLinksOf = deps: builtins.concatMap
     (d: if builtins.isAttrs d then d.mutationInstrumentedLinks or [ ] else [ ])
@@ -234,8 +269,8 @@ let
   #
   # Test-suite component names are discovered at build time by parsing the
   # package's cabal file with the driver's list-components subcommand.
-  builtTestPkg = pkgName:
-    (pkgs.haskell.lib.overrideCabal
+  builtTestPkg = pkgName: withPrebuiltSetup
+    ((pkgs.haskell.lib.overrideCabal
       (pkgs.haskell.lib.dontBenchmark
         (pkgs.haskell.lib.doCheck instrumentedHaskellPackages.${pkgName}))
       (old: leanAttrs // {
@@ -264,7 +299,7 @@ let
       # Distinguish the test-suite compile from the library 'instrument'
       # build above: same package, but built with --enable-tests.
       name = "${name}-testsuite-${pkgName}";
-    });
+    }));
 
   # The manifest of one instrumented library, from whichever build of it this
   # check needs anyway.

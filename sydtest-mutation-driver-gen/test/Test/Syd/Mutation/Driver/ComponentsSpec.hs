@@ -4,7 +4,11 @@
 module Test.Syd.Mutation.Driver.ComponentsSpec (spec) where
 
 import qualified Control.Exception as Exception
+import Control.Monad (forM_)
 import qualified Data.ByteString as SB
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import Distribution.PackageDescription (BuildType (..))
 import Path
 import Path.IO (createDirIfMissing, doesFileExist, withSystemTempDir)
 import Test.Syd
@@ -12,6 +16,7 @@ import Test.Syd.Mutation.Driver.Components
   ( CabalFileLookupError (..),
     MissingBuiltComponent (..),
     findCabalFile,
+    readBuildType,
     readComponentNames,
     runInstallComponentsWithBuildDir,
   )
@@ -72,6 +77,67 @@ spec = do
         testNames <- readComponentNames ComponentTestSuites cabalFile
         execNames `shouldBe` []
         testNames `shouldBe` []
+
+  describe "readBuildType" $ do
+    it "is Simple when a cabal-version 2.2 file leaves it out and has no custom-setup stanza" $
+      withSystemTempDir "build-type-default-simple" $ \dir -> do
+        let cabalFile = dir </> [relfile|pkg.cabal|]
+        SB.writeFile (fromAbsFile cabalFile) $
+          mconcat
+            [ "cabal-version: 2.2\n",
+              "name: pkg\n",
+              "version: 0.1.0.0\n",
+              "library\n",
+              "  build-depends: base\n"
+            ]
+        buildType <- readBuildType cabalFile
+        buildType `shouldBe` Simple
+
+    it "is Custom when a cabal-version 2.2 file leaves it out and has a custom-setup stanza" $
+      withSystemTempDir "build-type-default-custom-setup" $ \dir -> do
+        let cabalFile = dir </> [relfile|pkg.cabal|]
+        SB.writeFile (fromAbsFile cabalFile) $
+          mconcat
+            [ "cabal-version: 2.2\n",
+              "name: pkg\n",
+              "version: 0.1.0.0\n",
+              "custom-setup\n",
+              "  setup-depends: base, Cabal\n",
+              "library\n",
+              "  build-depends: base\n"
+            ]
+        buildType <- readBuildType cabalFile
+        buildType `shouldBe` Custom
+
+    it "is Custom when a file from before cabal-version 2.2 leaves it out" $
+      withSystemTempDir "build-type-default-old" $ \dir -> do
+        let cabalFile = dir </> [relfile|pkg.cabal|]
+        SB.writeFile (fromAbsFile cabalFile) $
+          mconcat
+            [ "cabal-version: >=1.10\n",
+              "name: pkg\n",
+              "version: 0.1.0.0\n",
+              "library\n",
+              "  build-depends: base\n"
+            ]
+        buildType <- readBuildType cabalFile
+        buildType `shouldBe` Custom
+
+    forM_ [Simple, Configure, Make, Custom] $ \declared ->
+      it ("is " ++ show declared ++ " when the file declares it") $
+        withSystemTempDir "build-type-declared" $ \dir -> do
+          let cabalFile = dir </> [relfile|pkg.cabal|]
+          SB.writeFile (fromAbsFile cabalFile) $
+            mconcat
+              [ "cabal-version: >=1.10\n",
+                "name: pkg\n",
+                "version: 0.1.0.0\n",
+                TE.encodeUtf8 (T.pack (unlines [unwords ["build-type:", show declared]])),
+                "library\n",
+                "  build-depends: base\n"
+              ]
+          buildType <- readBuildType cabalFile
+          buildType `shouldBe` declared
 
   describe "runInstallComponentsWithBuildDir" $ do
     it "copies each declared executable from <buildDir>/<n>/<n> to <outDir>/<n>" $

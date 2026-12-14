@@ -1,15 +1,17 @@
 {-# LANGUAGE QuasiQuotes #-}
 
--- | Read a Cabal file and extract the declared component names of one
--- kind ('executables' or 'test-suites').  Used by the Nix harness to
--- discover declared components at build time without having to parse the
--- .cabal file with shell tools.
+-- | Read what the Nix harness needs from a Cabal file: the declared component
+-- names of one kind ('executables' or 'test-suites'), and the build type.
+-- Used by the Nix harness at build time, so that it does not have to parse
+-- the .cabal file with shell tools.
 --
 -- The @list-components@ subcommand prints the names; the
 -- @install-components@ subcommand reads them and copies the built
--- executables.
+-- executables; the @build-type@ subcommand prints the build type.
 module Test.Syd.Mutation.Driver.Components
   ( readComponentNames,
+    readBuildType,
+    runBuildType,
     runListComponents,
     listComponentsFromCabalFile,
     runInstallComponents,
@@ -26,8 +28,11 @@ import Data.List (sort)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Distribution.PackageDescription
-  ( GenericPackageDescription (..),
+  ( BuildType,
+    GenericPackageDescription (..),
+    buildType,
   )
+import Distribution.Pretty (prettyShow)
 import Distribution.Simple.PackageDescription (readGenericPackageDescription)
 import Distribution.Types.UnqualComponentName (unUnqualComponentName)
 import Distribution.Utils.Path (makeSymbolicPath)
@@ -111,6 +116,23 @@ runListComponents kind pname = do
   cwd <- getCurrentDir
   cabalFile <- findCabalFile pname cwd
   listComponentsFromCabalFile kind cabalFile
+
+-- | The build type Cabal builds the package with: the declared one, or the
+-- one Cabal's defaulting rules give a file that leaves it out.
+readBuildType :: Path Abs File -> IO BuildType
+readBuildType cabalFile = do
+  gpd <- readGenericPackageDescription silent Nothing (makeSymbolicPath (fromAbsFile cabalFile))
+  pure (buildType (packageDescription gpd))
+
+-- | Top-level entry point for the @build-type@ subcommand: print the build
+-- type of @<pname>.cabal@ in the driver's current working directory, as it
+-- is written in a @.cabal@ file.
+runBuildType :: String -> IO ()
+runBuildType pname = do
+  cwd <- getCurrentDir
+  cabalFile <- findCabalFile pname cwd
+  bt <- readBuildType cabalFile
+  putStrLn (prettyShow bt)
 
 -- | Thrown by 'runInstallComponents' when a declared component does not
 -- have a built executable at the expected @dist/build/<n>/<n>@ path.

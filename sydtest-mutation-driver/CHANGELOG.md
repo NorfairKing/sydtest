@@ -2,6 +2,11 @@
 
 ## [0.4.4.0] - 2026-12-12
 
+### Added
+
+* A `build-type` subcommand, which prints the build type Cabal builds a
+  package with, also when its cabal file leaves it out.
+
 ### Changed
 
 * The coverage phase reads coverage as mutation keys and maps them back to ids

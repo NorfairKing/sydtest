@@ -61,7 +61,8 @@ test-suite sydtest-mutation-driver-gen-test
   build-tool-depends:
       sydtest-discover:sydtest-discover
   build-depends:
-      base >=4.7 && <5
+      Cabal
+    , base >=4.7 && <5
     , bytestring
     , containers
     , genvalidity-sydtest

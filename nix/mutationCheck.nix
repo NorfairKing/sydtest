@@ -250,6 +250,16 @@ let
           ${driver}/bin/sydtest-mutation-driver install-components \
             test-suites "${old.pname}" "$out/test"
         '';
+      } // pkgs.lib.optionalAttrs (builtins.elem pkgName libraryPackages) {
+        # The executables of an instrumented test package are not installed
+        # here (its install copies only the library), so nothing can run
+        # them, and building them is skipped.
+        # [check:tag MutationRemainingTargets] nix/addManifest.nix reads this
+        # variable to choose what it builds after the instrumented library.
+        preBuild = ''
+          mutationRemainingTargets="$(${driver}/bin/sydtest-mutation-driver \
+            list-components test-suites "${old.pname}" | sed 's/^/test:/')"
+        '' + (old.preBuild or "");
       })).overrideAttrs (_: {
       # Distinguish the test-suite compile from the library 'instrument'
       # build above: same package, but built with --enable-tests.

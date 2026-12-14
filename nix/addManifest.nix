@@ -115,6 +115,9 @@ in
   # MUTATION_PLUGIN_SKIP=1.  This way the caller controls which
   # components exist via configure-time flags (`--enable-tests`,
   # `--enable-benchmarks`); addManifest doesn't second-guess it.
+  # A caller can narrow the second build further by setting the shell
+  # variable 'mutationRemainingTargets' to Cabal targets before it runs.
+  # [check:ref MutationRemainingTargets]
   #
   # We cannot drop the plugin flags from the second build because Cabal
   # would see the package set change ('[sydtest-mutation-plugin
@@ -124,7 +127,7 @@ in
     echo "mutation-nix: manifest output at $manifest:"
     ls -la "$manifest/" || echo "(empty)"
     echo "mutation-nix: building remaining configured components with plugin silenced"
-    MUTATION_PLUGIN_SKIP=1 ./Setup build \
+    MUTATION_PLUGIN_SKIP=1 ./Setup build ''${mutationRemainingTargets-} \
       --ghc-option=-fplugin=Test.Syd.Mutation.Plugin \
       --ghc-option=-plugin-package=sydtest-mutation-plugin \
       --ghc-option=-package=sydtest-mutation-plugin

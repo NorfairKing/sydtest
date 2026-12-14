@@ -181,6 +181,11 @@ let
     # Building the profiling library compiles every module a second time.
     enableLibraryProfiling = false;
     doHaddock = false;
+    # '--enable-static' makes one more archive, of the library together with
+    # everything it depends on, for linking into programs not built by GHC.
+    # The test executables link the ordinary library instead.
+    # Shared libraries stay: GHC loads them to run Template Haskell splices.
+    enableStaticLibraries = false;
   };
 
   # Every package whose library links an instrumented library is compiled

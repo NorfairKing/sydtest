@@ -24,12 +24,13 @@ import Test.Syd.Mutation.AugmentedManifest
     writeAugmentedManifestFile,
   )
 import Test.Syd.Mutation.Driver.Executable (writeExecutableFile)
-import Test.Syd.Mutation.Driver.Mutate (UnknownCoveringSuite (..), runMutationMode, scheduleGroups, writeChildTask)
+import Test.Syd.Mutation.Driver.Mutate (UnknownCoveringSuite (..), overrunAttemptBudgets, runMutationMode, scheduleGroups, writeChildTask)
 import Test.Syd.Mutation.Driver.OptParse (SuiteConfig (..))
 import Test.Syd.Mutation.Manifest (controlOperatorName)
 import Test.Syd.Mutation.Runtime (MutationId (..))
 import Test.Syd.Mutation.TestBaselineMap (TestBaselineMap (..), readTestBaselineMapDirIfExists)
 import Test.Syd.Mutation.TestId (TestId (..))
+import Test.Syd.Validity (forAllValid)
 
 spec :: Spec
 spec = do
@@ -170,6 +171,14 @@ spec = do
         (writtenDirs, writtenFiles) <- listDirRel dir
         (writtenDirs, map fromRelFile writtenFiles)
           `shouldBe` ([], ["manifest-augmented.json"])
+
+  describe "overrunAttemptBudgets" $
+    it "gives a mutation two attempts with the whole budget" $
+      -- An overrun is taken at face value only when it happened with the whole
+      -- budget twice, because that is the budget the coverage phase's
+      -- reasoning holds for.
+      forAllValid $ \budget ->
+        overrunAttemptBudgets budget `shouldBe` (budget :| [budget])
 
   describe "runMutationMode" runMutationModeSpec
 
@@ -599,3 +608,113 @@ runMutationModeSpec = do
         mutationTallyTimedOut (mutationRunReportMutations report) `shouldBe` 1
         mutationTallyKilled (mutationRunReportMutations report) `shouldBe` 1
         mutationTallySurvived (mutationRunReportMutations report) `shouldBe` 0
+
+  it "runs a mutation that keeps overrunning twice" $
+    -- A mutation that loops spends its whole budget on every attempt, so each
+    -- one beyond the second is a budget's worth of time spent on learning
+    -- nothing.
+    withSystemTempDir "overrun-attempts-manifest" $ \manifestDir ->
+      withSystemTempDir "overrun-attempts-out" $ \outDir -> do
+        let exeFile = manifestDir </> [relfile|suite-exe|]
+            attemptsFile = manifestDir </> [relfile|attempts|]
+        writeExecutableFile
+          exeFile
+          ( unlines
+              [ "#!/bin/sh",
+                "echo attempt >> '" ++ fromAbsFile attemptsFile ++ "'",
+                "sleep 5",
+                "exit 0"
+              ]
+          )
+        let record =
+              AugmentedMutationRecord
+                { augmentedMutationRecordId = MutationId ["M", "Op", "1", "1", "2"],
+                  augmentedMutationRecordOperator = "Op",
+                  augmentedMutationRecordOriginal = "+",
+                  augmentedMutationRecordReplacement = "-",
+                  augmentedMutationRecordModule = "M",
+                  augmentedMutationRecordLine = 1,
+                  augmentedMutationRecordEndLine = 1,
+                  augmentedMutationRecordColStart = 1,
+                  augmentedMutationRecordColEnd = 2,
+                  augmentedMutationRecordSourceFile = Nothing,
+                  augmentedMutationRecordSourceLines = [],
+                  augmentedMutationRecordMutatedLines = [],
+                  augmentedMutationRecordContextBefore = [],
+                  augmentedMutationRecordContextAfter = [],
+                  augmentedMutationRecordCoveringTests =
+                    Map.singleton "suite" [TestId (("t", 0) :| [])],
+                  augmentedMutationRecordTimeoutMicros = 300000,
+                  augmentedMutationRecordBinding = Nothing,
+                  augmentedMutationRecordMitigation = Nothing
+                }
+        writeAugmentedManifestFile
+          manifestDir
+          (AugmentedManifest [AugmentedMutationGroup [record]])
+        _ <-
+          runMutationMode
+            False
+            False
+            manifestDir
+            outDir
+            Nothing
+            Nothing
+            ( Map.singleton
+                "suite"
+                SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
+            )
+        attempts <- readFile (fromAbsFile attemptsFile)
+        lines attempts `shouldBe` ["attempt", "attempt"]
+
+  it "does not count a mutation as overrunning when it finishes within its whole budget" $
+    -- Only an attempt with the whole budget may decide that the mutation
+    -- overran.
+    withSystemTempDir "overrun-whole-budget-manifest" $ \manifestDir ->
+      withSystemTempDir "overrun-whole-budget-out" $ \outDir -> do
+        let exeFile = manifestDir </> [relfile|suite-exe|]
+        writeExecutableFile exeFile (unlines ["#!/bin/sh", "sleep 2", "exit 0"])
+        let record =
+              AugmentedMutationRecord
+                { augmentedMutationRecordId = MutationId ["M", "Op", "1", "1", "2"],
+                  augmentedMutationRecordOperator = "Op",
+                  augmentedMutationRecordOriginal = "+",
+                  augmentedMutationRecordReplacement = "-",
+                  augmentedMutationRecordModule = "M",
+                  augmentedMutationRecordLine = 1,
+                  augmentedMutationRecordEndLine = 1,
+                  augmentedMutationRecordColStart = 1,
+                  augmentedMutationRecordColEnd = 2,
+                  augmentedMutationRecordSourceFile = Nothing,
+                  augmentedMutationRecordSourceLines = [],
+                  augmentedMutationRecordMutatedLines = [],
+                  augmentedMutationRecordContextBefore = [],
+                  augmentedMutationRecordContextAfter = [],
+                  augmentedMutationRecordCoveringTests =
+                    Map.singleton "suite" [TestId (("t", 0) :| [])],
+                  augmentedMutationRecordTimeoutMicros = 4500000,
+                  augmentedMutationRecordBinding = Nothing,
+                  augmentedMutationRecordMitigation = Nothing
+                }
+        writeAugmentedManifestFile
+          manifestDir
+          (AugmentedManifest [AugmentedMutationGroup [record]])
+        report <-
+          runMutationMode
+            False
+            False
+            manifestDir
+            outDir
+            Nothing
+            Nothing
+            ( Map.singleton
+                "suite"
+                SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
+            )
+        mutationRunReportMutations report
+          `shouldBe` MutationTally
+            { mutationTallyKilled = 0,
+              mutationTallySurvived = 1,
+              mutationTallyTimedOut = 0,
+              mutationTallyUncovered = 0,
+              mutationTallySkipped = 0
+            }

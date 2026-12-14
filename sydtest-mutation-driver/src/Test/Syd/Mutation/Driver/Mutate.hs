@@ -13,6 +13,8 @@
 -- otherwise it is a survivor (or timed-out).
 module Test.Syd.Mutation.Driver.Mutate
   ( runMutationMode,
+    overrunAttemptBudgets,
+    startProcessAndWait,
     writeChildTask,
     scheduleGroups,
     UnknownCoveringSuite (..),
@@ -28,6 +30,7 @@ import qualified Control.Exception as Exception
 import qualified Data.ByteString as SB
 import Data.Foldable (for_)
 import Data.List (sortOn)
+import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as Map
 import Data.Maybe (listToMaybe)
@@ -42,7 +45,7 @@ import Path
 import Path.IO (copyFile, ensureDir, ignoringAbsence, withSystemTempDir)
 import System.Exit (ExitCode (..))
 import System.IO (BufferMode (..), IOMode (..), hSetBuffering, stderr, withFile)
-import System.Process.Typed (proc, setStderr, setStdout, setWorkingDir, startProcess, stopProcess, useHandleOpen, waitExitCode)
+import System.Process.Typed (ProcessConfig, proc, setStderr, setStdout, setWorkingDir, startProcess, stopProcess, useHandleOpen, waitExitCode)
 import Test.Syd.Mutation.AugmentedManifest
   ( AugmentedManifest (..),
     AugmentedMutationGroup (..),
@@ -358,7 +361,13 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
             -- if any child exits non-zero; timed out if any child exceeded
             -- its budget without any other child killing it first;
             -- otherwise survived.
-            outcomes <- runSuitesRetryingOverruns baselines record mid suiteNames attemptsOnOverrun
+            outcomes <-
+              runSuitesRetryingOverruns
+                baselines
+                record
+                mid
+                suiteNames
+                (overrunAttemptBudgets (augmentedMutationRecordTimeoutMicros record))
             -- A control (no-op) mutation is expected to survive.  Reinterpret
             -- its raw outcome: survival is the control passing, a kill or
             -- timeout is the control failing (the suite is unsound).
@@ -366,11 +375,6 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
               if isControlOperator (augmentedMutationRecordOperator record)
                 then asControlResult outcomes (classifyOutcomes record outcomes)
                 else classifyOutcomes record outcomes
-
-    -- How many times a mutation may overrun its budget before the overrun is
-    -- taken at face value.
-    attemptsOnOverrun :: Word
-    attemptsOnOverrun = 3
 
     -- Run every covering suite, repeating only while the run tells us
     -- nothing.
@@ -381,25 +385,19 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
     -- the other side: retrying a survivor until something fails scores the
     -- mutation as caught on the strength of an accidental failure.
     --
-    -- An overrun is not an observation. The budget is ten times a baseline
-    -- measured on an idle machine, so a loaded one exceeds it with nothing
-    -- wrong, and re-running replaces a non-observation with a real one
-    -- without favouring either outcome. That is worth doing here rather than
-    -- leaving to whoever re-runs the check, because the run this belongs to
-    -- costs the better part of an hour.
+    -- An overrun is not an observation. The budget is derived from baselines
+    -- measured at another time, possibly on a less loaded machine, so a
+    -- loaded one can exceed it with nothing wrong, and re-running replaces a
+    -- non-observation with a real one without favouring either outcome. That
+    -- is worth doing here rather than leaving to whoever re-runs the check,
+    -- because the run this belongs to costs the better part of an hour.
     --
-    -- [tag:TimeoutIsAKill] An overrun that survives these attempts is scored
-    -- as a kill, in 'tallyGroups', and left alone by 'isMutationFailure'.
-    -- Both of those are sound only because of the retry here: one overrun
-    -- says nothing, since a busy machine exceeds a budget derived from an
-    -- idle one, and crediting that would let load raise the score. Weakening
-    -- or removing these attempts means revisiting how an overrun is scored.
-    runSuitesRetryingOverruns baselines record mid suiteNames attemptsLeft = do
-      outcomes <- mapM (runOneSuite baselines record mid) suiteNames
-      case classifyOutcomes record outcomes of
-        MutationTimedOut _
-          | attemptsLeft > 1 ->
-              runSuitesRetryingOverruns baselines record mid suiteNames (attemptsLeft - 1)
+    -- [ref:TimeoutIsAKill]
+    runSuitesRetryingOverruns baselines record mid suiteNames (budget :| laterBudgets) = do
+      outcomes <- mapM (runOneSuite baselines record mid budget) suiteNames
+      case (classifyOutcomes record outcomes, NE.nonEmpty laterBudgets) of
+        (MutationTimedOut _, Just laterBudgets') ->
+          runSuitesRetryingOverruns baselines record mid suiteNames laterBudgets'
         _ -> pure outcomes
 
     -- Map a control mutation's raw classification onto the control-specific
@@ -446,7 +444,7 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
     killingSuiteLog outcomes =
       listToMaybe [rf | SuiteKilled (Just rf) <- NE.toList outcomes]
 
-    runOneSuite baselines record mid suiteName = do
+    runOneSuite baselines record mid budgetMicros suiteName = do
       (exe, mResourceDir) <- case Map.lookup suiteName suiteConfigs of
         Just SuiteConfig {suiteConfigExe, suiteConfigResourceDir} ->
           pure (fromAbsFile suiteConfigExe, suiteConfigResourceDir)
@@ -493,18 +491,8 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
                       setStdout (useHandleOpen logHandle) $
                         setStderr (useHandleOpen logHandle) $
                           proc exe args
-                  -- Per-mutation monotonic-clock budget computed by the
-                  -- coverage phase.
-                  timeoutMicros = augmentedMutationRecordTimeoutMicros record
-                  -- Cap the threadDelay argument at maxBound Int so very
-                  -- large budgets don't overflow when converted to the
-                  -- Int that threadDelay expects.
-                  micros =
-                    if timeoutMicros >= fromIntegral (maxBound :: Int)
-                      then maxBound :: Int
-                      else fromIntegral timeoutMicros
               startTime <- getMonotonicTimeNSec
-              raw <- startProcessAndWait childProc micros
+              raw <- startProcessAndWait childProc budgetMicros
               endTime <- getMonotonicTimeNSec
               pure (raw, diffMonotonicMicros endTime startTime)
           case outcomeRaw of
@@ -546,21 +534,56 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
           copyFile logPath (outDir </> relFile)
           pure (Just relFile)
 
-    -- Race the child against a delay; on timeout, stop the process
-    -- (SIGTERM via System.Process.Typed's stopProcess; SIGKILL follows
-    -- after the library's grace period) and report a Left (timeout)
-    -- outcome.
-    --
-    -- bracket guarantees the child is reaped on both the timeout-wins
-    -- branch and on async exceptions propagating into this thread.  When
-    -- the inner branch wins, the child has already been reaped by
-    -- 'waitExitCode'; the cleanup's 'stopProcess' then calls
-    -- 'waitForProcess' on an already-reaped pid and throws ECHILD.
-    -- 'ignoringAbsence' silences exactly that not-found case and rethrows
-    -- anything else.
-    startProcessAndWait childProc micros =
-      bracket (startProcess childProc) (ignoringAbsence . stopProcess) $ \p -> do
-        result <- race (threadDelay micros) (waitExitCode p)
-        case result of
-          Left () -> pure (Left ())
-          Right ec -> pure (Right ec)
+-- | Run a child for at most the given number of microseconds, and stop it
+-- (SIGTERM via System.Process.Typed's 'stopProcess'; SIGKILL follows after
+-- the library's grace period) when it runs out of time, which is the 'Left'
+-- outcome.
+--
+-- bracket guarantees the child is reaped on both the timeout-wins
+-- branch and on async exceptions propagating into this thread.  When
+-- the inner branch wins, the child has already been reaped by
+-- 'waitExitCode'; the cleanup's 'stopProcess' then calls
+-- 'waitForProcess' on an already-reaped pid and throws ECHILD.
+-- 'ignoringAbsence' silences exactly that not-found case and rethrows
+-- anything else.
+startProcessAndWait :: ProcessConfig stdin stdout stderr -> Word -> IO (Either () ExitCode)
+startProcessAndWait childProc budgetMicros = do
+  -- Capped so that a very large budget does not overflow the Int that
+  -- threadDelay takes.
+  let micros :: Int
+      micros =
+        if budgetMicros >= fromIntegral (maxBound :: Int)
+          then maxBound
+          else fromIntegral budgetMicros
+  bracket (startProcess childProc) (ignoringAbsence . stopProcess) $ \p ->
+    race (threadDelay micros) (waitExitCode p)
+
+-- | The budgets a mutation's attempts get, in the order they run, given the
+-- budget the coverage phase computed for it.
+-- An attempt after the first runs only when every earlier one overran.
+--
+-- [tag:TimeoutIsAKill] An overrun on the last attempt is scored as a kill, in
+-- 'tallyGroups', and left alone by 'isMutationFailure'.
+-- Both of those are sound only because of how a mutation gets there.
+-- A mutation that would survive runs its covering tests to the end, which
+-- takes about as long as their baselines plus the child's startup, and the
+-- budget is that startup plus a multiple of those baselines, floored.
+-- Overrunning it takes a machine that much slower than the one the baselines
+-- were measured on, for the whole attempt.
+-- A busy machine can be, so one overrun says little, and crediting it would
+-- let load raise the score.
+-- That is why every attempt gets the whole budget: an overrun is taken at
+-- face value only when it happened twice, at two different times, with the
+-- whole budget both times.
+--
+-- A first attempt with a fraction of the budget would save most of a budget on
+-- a mutation that never finishes, but its overrun is no evidence about the
+-- whole budget, so the guard would come down to the one attempt that has it.
+-- Where the floor sets the budget there is little to save, and under load a
+-- mutation that does finish can overrun such a fraction and run twice anyway.
+--
+-- Shrinking the last attempt's budget, or taking an overrun at face value
+-- after one attempt, means revisiting how an overrun is scored, and so does
+-- lowering the floor or the multiplier of the coverage phase's budget policy.
+overrunAttemptBudgets :: Word -> NonEmpty Word
+overrunAttemptBudgets budget = budget :| [budget]

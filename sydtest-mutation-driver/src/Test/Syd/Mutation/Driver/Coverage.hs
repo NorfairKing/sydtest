@@ -1,5 +1,6 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE NumericUnderscores #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
@@ -12,6 +13,12 @@
 -- merges the results into @manifest-augmented.json@.
 module Test.Syd.Mutation.Driver.Coverage
   ( runCoverageMode,
+    MutationBudgetPolicy (..),
+    defaultMutationBudgetPolicy,
+    mutationBudgetMicros,
+    measureChildStartupMicros,
+    childStartupMutationId,
+    childStartupTestId,
     annotateRecord,
     controlCoveringTests,
     controlCoveringTestLimit,
@@ -23,38 +30,41 @@ import Control.Concurrent.Async (mapConcurrently)
 import Control.Exception (bracket_)
 import qualified Control.Exception as Exception
 import qualified Data.ByteString.Lazy as LB
+import Data.Foldable (for_)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, mapMaybe)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Text.Encoding (decodeUtf8Lenient)
+import GHC.Clock (getMonotonicTimeNSec)
 import GHC.Conc (getNumCapabilities)
 import Path
 import Path.IO (withSystemTempDir)
 import System.Exit (ExitCode (..), die, exitWith)
 import System.IO (BufferMode (LineBuffering), hFlush, hSetBuffering, stderr)
-import System.Process.Typed (proc, readProcessStdout_, runProcess)
+import System.Process.Typed (nullStream, proc, readProcessStdout_, runProcess, setStderr, setStdout)
 import Test.Syd.Mutation.AugmentedManifest
   ( AugmentedManifest (..),
     AugmentedMutationGroup (..),
     AugmentedMutationRecord (..),
-    defaultTimeoutMicros,
     fromMutationRecord,
     mergeAugmentedManifests,
     readAugmentedManifestFileIfExists,
     writeAugmentedManifestFile,
   )
+import Test.Syd.Mutation.Driver.Mutate (startProcessAndWait)
 import Test.Syd.Mutation.Manifest
   ( MutationGroup (..),
     MutationKeyCollision (..),
     MutationManifest (..),
     MutationRecord (..),
+    controlOperatorName,
     isControlOperator,
     mutationKeyIndex,
     readManifestDir,
   )
-import Test.Syd.Mutation.Runtime (MutationId, MutationKey, mutationKey, renderMutationId)
+import Test.Syd.Mutation.Runtime (MutationId (..), MutationKey, mutationKey, renderMutationId)
 import Test.Syd.Mutation.TestBaselineMap
   ( TestBaselineMap (..),
     readTestBaselineMapDirIfExists,
@@ -62,13 +72,14 @@ import Test.Syd.Mutation.TestBaselineMap
     writeTestBaselineMapDir,
   )
 import Test.Syd.Mutation.TestCoverageMap (TestCoverageMap (..), readTestCoverageMapFile)
-import Test.Syd.Mutation.TestId (TestId, parseTestIdFilterArg, renderTestId)
+import Test.Syd.Mutation.TestId (TestId (..), parseTestIdFilterArg, renderTestId)
 import Test.Syd.MutationMode.Common
   ( CoverageFailFast (..),
     CoverageProgressEvent (..),
     CoverageProgressPhase (..),
     CoverageProgressSkipReason (..),
     CoverageProgressTestEvent (..),
+    diffMonotonicMicros,
     renderCoverageProgressEvent,
     retryingIO,
   )
@@ -122,6 +133,13 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
       keyIndex <- case mutationKeyIndex mutationKey allRecords of
         Right index -> pure index
         Left collision -> die (renderMutationKeyCollision collision)
+      for_ (Map.lookup (mutationKey childStartupMutationId) keyIndex) $ \site ->
+        die $
+          renderMutationKeyCollision
+            MutationKeyCollision
+              { mutationKeyCollisionFirst = site,
+                mutationKeyCollisionSecond = childStartupMutationId
+              }
       leafIds <- listSuiteTestIds childExe
       let total = length leafIds
       if total == 0
@@ -147,7 +165,8 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
               TestCoverageMap coverageMap = mconcat coverageMaps
               TestBaselineMap baselineMap = mconcat baselineMaps
               mutationCoverage = invertCoverageMap (Map.map (keysToIds keyIndex) coverageMap)
-          let newAugmented = buildAugmentedManifest mutationCoverage baselineMap allRecords
+          startupMicros <- measureChildStartupMicros childStartupLimitMicros suiteName childExe
+          let newAugmented = buildAugmentedManifest startupMicros mutationCoverage baselineMap allRecords
           existing <- readAugmentedManifestFileIfExists augDir
           let augmented = case existing of
                 Nothing -> newAugmented
@@ -261,13 +280,175 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
             ]
           ]
 
-    buildAugmentedManifest mutationCoverage baselineMap (MutationManifest mgroups) =
+    buildAugmentedManifest startupMicros mutationCoverage baselineMap (MutationManifest mgroups) =
       AugmentedManifest
         [ AugmentedMutationGroup augmented
         | MutationGroup recs <- mgroups,
-          let augmented = concatMap (annotateRecord suiteName mutationCoverage baselineMap) recs,
+          let augmented = concatMap (annotateRecord defaultMutationBudgetPolicy suiteName startupMicros mutationCoverage baselineMap) recs,
           not (null augmented)
         ]
+
+-- | How the budget of a mutation's child follows from what its covering tests
+-- cost on their own.
+data MutationBudgetPolicy = MutationBudgetPolicy
+  { -- | The least a child gets on top of its startup, however fast its
+    -- covering tests are.
+    mutationBudgetPolicyFloorMicros :: !Word,
+    -- | How many times the sum of its covering tests' baselines a child gets
+    -- on top of its startup.
+    mutationBudgetPolicyBaselineMultiplier :: !Word
+  }
+  deriving (Show, Eq)
+
+-- | The policy the coverage phase budgets every mutation with.
+--
+-- Lowering either of these shortens the run of a mutation that never finishes,
+-- and shrinks the margin a slow machine has before a mutation that would
+-- finish is scored as a kill; see [ref:TimeoutIsAKill].
+--
+-- The floor is what protects a mutation whose tests are fast.
+-- Under heavy load such a child is slowed by far more than its baselines
+-- suggest, in its tests rather than in starting up, and a multiple of a
+-- baseline of milliseconds leaves no room for that.
+-- Controls show whether the floor is high enough: a control that overruns
+-- under load was scored as a kill with nothing wrong.
+defaultMutationBudgetPolicy :: MutationBudgetPolicy
+defaultMutationBudgetPolicy =
+  MutationBudgetPolicy
+    { mutationBudgetPolicyFloorMicros = 5_000_000,
+      mutationBudgetPolicyBaselineMultiplier = 10
+    }
+
+-- | The budget of a mutation's child, given how long a child of its suite takes
+-- to start and the sum of its covering tests' baselines.
+--
+-- The startup is added rather than left to the floor or the multiplier,
+-- because a baseline is measured inside a child that has already started, and
+-- what starting costs depends on the suite rather than on the tests.
+mutationBudgetMicros :: MutationBudgetPolicy -> Word -> Word -> Word
+mutationBudgetMicros policy startupMicros coveringBaselineSum =
+  startupMicros
+    + max
+      (mutationBudgetPolicyFloorMicros policy)
+      (mutationBudgetPolicyBaselineMultiplier policy * coveringBaselineSum)
+
+-- | How long a mutation child of the given suite takes when it runs no test:
+-- starting the process, defining the spec forest, and reading its task.
+--
+-- The slowest of a few runs, so that one lucky start does not set it.
+-- A slow start only lengthens budgets, which costs time on a mutation that
+-- never finishes, while a fast one shortens them, which risks scoring a
+-- mutation that would finish as a kill.
+--
+-- The child has 'childStartupMutationId' active rather than one of the
+-- suite's mutations, because a mutation in code that runs while the spec
+-- forest is defined can make a child loop or fail before it runs any test.
+--
+-- A run that does not finish within the given limit started at least that
+-- slowly, so the limit stands in for the startup.
+--
+-- How a run exits says nothing: sydtest fails a run in which no test ran, so
+-- a child that started fine exits non-zero just like one that crashed.
+-- A child that crashes quickly would make the startup misleadingly short, but
+-- with no mutation active it runs the same code that the coverage phase has
+-- just run once per test, so it would have to crash in all of the runs, and
+-- only there.
+measureChildStartupMicros ::
+  -- | How long one run may take.
+  Word ->
+  Text ->
+  Path Abs File ->
+  IO Word
+measureChildStartupMicros limitMicros suiteName childExe =
+  withSystemTempDir "child-startup" $ \tmpDir -> do
+    let taskDir = tmpDir </> [reldir|augmented|]
+    writeAugmentedManifestFile taskDir (AugmentedManifest [AugmentedMutationGroup [childStartupTask suiteName]])
+    let args =
+          [ "--mutation-one",
+            renderMutationId childStartupMutationId,
+            "--mutation-augmented-manifest-dir",
+            fromAbsDir taskDir,
+            "--mutation-suite-name",
+            T.unpack suiteName
+          ]
+    let childProc = setStdout nullStream $ setStderr nullStream $ proc (fromAbsFile childExe) args
+    let measureOnce :: IO (Maybe Word)
+        measureOnce = do
+          startTime <- getMonotonicTimeNSec
+          result <- startProcessAndWait childProc limitMicros
+          endTime <- getMonotonicTimeNSec
+          pure $ case result of
+            Left () -> Nothing
+            Right _ -> Just (diffMonotonicMicros endTime startTime)
+    let measureSlowest :: Word -> Word -> IO (Maybe Word)
+        measureSlowest runsLeft slowest
+          | runsLeft == 0 = pure (Just slowest)
+          | otherwise =
+              measureOnce >>= \case
+                Nothing -> pure Nothing
+                Just duration -> measureSlowest (runsLeft - 1) (max slowest duration)
+    measureSlowest 3 0 >>= \case
+      Just slowest -> pure slowest
+      Nothing -> do
+        hPutChunksUtf8With With8BitColours stderr $
+          unlinesChunks
+            [ [ fore yellow (chunk "coverage: a child of "),
+                chunk suiteName,
+                fore yellow (chunk " did not start within "),
+                chunk (T.pack (show limitMicros)),
+                fore yellow (chunk " microseconds, so its mutations are budgeted as though it takes that long")
+              ]
+            ]
+        pure limitMicros
+
+-- | How long one run of 'measureChildStartupMicros' may take in the coverage
+-- phase.
+--
+-- Only a hang should reach it, since the coverage phase has by then started a
+-- child of the suite for each of its tests.
+-- It also stands in for the startup when a run reaches it, so it is generous
+-- rather than tight.
+childStartupLimitMicros :: Word
+childStartupLimitMicros = 60_000_000
+
+-- | The task of a child that measures how long the suite takes to start.
+childStartupTask :: Text -> AugmentedMutationRecord
+childStartupTask suiteName =
+  AugmentedMutationRecord
+    { augmentedMutationRecordId = childStartupMutationId,
+      augmentedMutationRecordOperator = controlOperatorName,
+      augmentedMutationRecordOriginal = "no-op",
+      augmentedMutationRecordReplacement = "no-op",
+      augmentedMutationRecordModule = "",
+      augmentedMutationRecordLine = 0,
+      augmentedMutationRecordEndLine = 0,
+      augmentedMutationRecordColStart = 0,
+      augmentedMutationRecordColEnd = 0,
+      augmentedMutationRecordSourceFile = Nothing,
+      augmentedMutationRecordSourceLines = [],
+      augmentedMutationRecordMutatedLines = [],
+      augmentedMutationRecordContextBefore = [],
+      augmentedMutationRecordContextAfter = [],
+      augmentedMutationRecordCoveringTests = Map.singleton suiteName [childStartupTestId],
+      augmentedMutationRecordTimeoutMicros = childStartupLimitMicros,
+      augmentedMutationRecordBinding = Nothing,
+      augmentedMutationRecordMitigation = Nothing
+    }
+
+-- | A mutation that no site has, so a child with only this one active runs
+-- the suite's code unchanged.
+--
+-- The plugin's ids start with a module name, which cannot contain a dash, so
+-- no site has this id.
+-- A site could still share its key, which 'runCoverageMode' refuses.
+childStartupMutationId :: MutationId
+childStartupMutationId = MutationId ["sydtest-mutation-driver", "child-startup"]
+
+-- | A covering test that no suite has, so a child given only this one runs
+-- none of its tests.
+-- A child given no covering tests at all would run all of them instead.
+childStartupTestId :: TestId
+childStartupTestId = TestId (pure ("sydtest-mutation-driver: no test has this name", 0))
 
 -- | How many covering tests a control mutation is checked against.
 --
@@ -301,15 +482,19 @@ controlCoveringTests mid tests =
 -- A control keeps only 'controlCoveringTestLimit' of its covering tests, so its
 -- budget shrinks with them.
 annotateRecord ::
+  MutationBudgetPolicy ->
   -- | The name of the suite whose coverage this is.
   Text ->
+  -- | How long a child of this suite takes to run no test, see
+  -- 'measureChildStartupMicros'.
+  Word ->
   -- | Which tests cover each mutation.
   Map.Map MutationId (Set.Set TestId) ->
   -- | What each test cost on its own.
   Map.Map TestId Word ->
   MutationRecord ->
   [AugmentedMutationRecord]
-annotateRecord suiteName mutationCoverage baselineMap rec =
+annotateRecord policy suiteName startupMicros mutationCoverage baselineMap rec =
   let costOf t = Map.findWithDefault 0 t baselineMap
       allCoveringTests =
         Set.toList $
@@ -318,12 +503,11 @@ annotateRecord suiteName mutationCoverage baselineMap rec =
         | isControlOperator (mutRecOperator rec) =
             controlCoveringTests (mutRecId rec) allCoveringTests
         | otherwise = allCoveringTests
-      -- Per-mutation timeout (microseconds) = 10 * sum of covering-test
-      -- baselines, floored at 30s.  Tests with no recorded baseline
-      -- contribute 0; the floor still applies.
+      -- A test with no recorded baseline contributes nothing, and the floor
+      -- still applies.
       coveringBaselineSum :: Word
       coveringBaselineSum = sum (map costOf coveringTests)
-      timeoutMicros = max defaultTimeoutMicros (10 * coveringBaselineSum)
+      timeoutMicros = mutationBudgetMicros policy startupMicros coveringBaselineSum
       annotated =
         rec
           { mutRecCoveringTests =

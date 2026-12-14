@@ -183,10 +183,9 @@ filterAugmentedManifestByIds ids (AugmentedManifest groups) =
 augmentedManifestRelFile :: Path Rel File
 augmentedManifestRelFile = [relfile|manifest-augmented.json|]
 
--- | 30 seconds, used as the floor for per-mutation monotonic-clock budgets and as
--- the initial value when a record is constructed without baseline timing
--- (i.e. before the coverage phase has annotated it).  The actual budget is
--- @max defaultTimeoutMicros (10 * sum baselines_of_covering_tests)@.
+-- | The budget of a record constructed without baseline timing, i.e. before
+-- the coverage phase has annotated it with one derived from its covering
+-- tests' baselines.
 defaultTimeoutMicros :: Word
 defaultTimeoutMicros = 30_000_000
 
@@ -699,8 +698,7 @@ fromMutationRecord MutationRecord {mutRecId, mutRecOperator, mutRecOriginal, mut
             augmentedMutationRecordCoveringTests = ts,
             -- Filled in later by 'annotateRecord' in runCoverageMode; this
             -- code path constructs the record from a raw MutationRecord
-            -- that has no baseline info, so we use the floor as a safe
-            -- initial value.
+            -- that has no baseline info.
             augmentedMutationRecordTimeoutMicros = defaultTimeoutMicros,
             augmentedMutationRecordBinding = mutRecBinding,
             augmentedMutationRecordMitigation = mutRecMitigation

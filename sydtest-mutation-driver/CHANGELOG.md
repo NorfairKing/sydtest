@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.5.0] - 2026-12-14
+
+### Changed
+
+* A mutation's budget is now the time a child of its suite takes to start,
+  measured by the coverage phase, plus ten times the sum of its covering
+  tests' baselines, at least 5 seconds.
+  It used to be ten times that sum, at least 30 seconds, which set the budget
+  of almost every mutation.
+  The start is measured with a mutation active that no site has, for at most
+  a minute per run; when a run takes longer, the minute stands in.
+* A mutation that overruns its budget is run again once rather than twice, so
+  it costs two budgets instead of three.
+  An overrun is scored as a kill only when it happened on both attempts, each
+  with the whole budget.
+
 ## [0.4.4.0] - 2026-12-12
 
 ### Added

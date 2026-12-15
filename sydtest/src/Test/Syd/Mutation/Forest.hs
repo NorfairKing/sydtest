@@ -267,6 +267,15 @@ filterTestForestByTrie trie = snd . filterForest trie Map.empty
 -- by the minimum cost of any leaf it contains, so the group most likely to yield
 -- a cheap early kill runs first.
 --
+-- Costs are compared by their order of magnitude only, see 'decimalDigits'.
+-- A baseline is a single measurement, and most tests cost about the same few
+-- milliseconds, so finer comparisons order them by measurement noise.
+-- That noise differs between coverage runs, and so would which covering test
+-- a mutation child runs first.
+-- A test that a mutation makes hang costs the suite's whole per-test timeout
+-- whenever it comes first, so that would decide how long the mutation phase
+-- takes, from one coverage run to the next.
+--
 -- This is a drop-in alternative to execution-order randomisation, legal under
 -- exactly the same conditions.  It mirrors 'randomiseTestForest': inside a
 -- 'DoNotRandomiseExecutionOrder' scope it leaves the whole subtree as-is at
@@ -275,7 +284,8 @@ filterTestForestByTrie trie = snd . filterForest trie Map.empty
 --
 -- Only sibling order changes.  Wrapper nodes keep wrapping their own children,
 -- so shared setup and teardown still run once per group and are never split.
--- The sort is stable, so equal-cost siblings keep their source order.
+-- The sort is stable, so siblings whose costs have the same order of magnitude
+-- keep the order they came in, which does not depend on any measurement.
 --
 -- 'TestId's are assigned with the same scheme as 'flattenTestForestWith', purely
 -- to look costs up; nothing downstream reads the ids of the reordered forest.
@@ -304,7 +314,7 @@ reorderTestForestByTiming costs = snd . goForest []
                   (Map.empty, [])
                   sub
        in ( if null keyed then maxBound else minimum (map fst keyed),
-            map snd (sortOn fst keyed)
+            map snd (sortOn (decimalDigits . fst) keyed)
           )
 
     goTree ::
@@ -373,6 +383,11 @@ reorderTestForestByTiming costs = snd . goForest []
       DefPendingNode t _ -> Just t
       DefDescribeNode t _ -> Just t
       _ -> Nothing
+
+-- | The number of decimal digits of a cost: the resolution at which
+-- 'reorderTestForestByTiming' tells costs apart.
+decimalDigits :: Word -> Int
+decimalDigits = length . takeWhile (> 0) . iterate (`quot` 10)
 
 -- | Decide the execution order for a mutation child's (already filtered)
 -- forest.  Reorder cheapest-first with 'reorderTestForestByTiming' only when

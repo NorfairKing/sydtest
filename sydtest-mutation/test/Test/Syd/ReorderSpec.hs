@@ -5,6 +5,8 @@ module Test.Syd.ReorderSpec (spec) where
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
+import Data.Text (Text)
+import Test.QuickCheck (Gen, choose, forAll)
 import Test.Syd
 import Test.Syd.Mutation
 import Test.Syd.OptParse (Settings (..), defaultSettings)
@@ -19,9 +21,9 @@ spec = describe "reorderTestForestByTiming" $ do
         it "c" (pure () :: IO ())
     let costs =
           Map.fromList
-            [ (TestId (("a", 0) :| []), 30),
+            [ (TestId (("a", 0) :| []), 3000),
               (TestId (("b", 0) :| []), 10),
-              (TestId (("c", 0) :| []), 20)
+              (TestId (("c", 0) :| []), 200)
             ]
     map (renderTestId . fst) (flattenTestForestWithIds (reorderTestForestByTiming costs forest))
       `shouldBe` ["b", "c", "a"]
@@ -51,9 +53,9 @@ spec = describe "reorderTestForestByTiming" $ do
           it "c" (pure () :: IO ())
     let costs =
           Map.fromList
-            [ (TestId (("a", 0) :| []), 30),
+            [ (TestId (("a", 0) :| []), 3000),
               (TestId (("b", 0) :| []), 10),
-              (TestId (("c", 0) :| []), 20)
+              (TestId (("c", 0) :| []), 200)
             ]
     map (renderTestId . fst) (flattenTestForestWithIds (reorderTestForestByTiming costs forest))
       `shouldBe` ["b", "c", "a"]
@@ -111,6 +113,32 @@ spec = describe "reorderTestForestByTiming" $ do
     map (renderTestId . fst) (flattenTestForestWithIds (reorderTestForestByTiming costs forest))
       `shouldBe` ["g-cheap", "g-expensive", "outside-mid"]
 
+  describe "under two baselines that put each test in the same order of magnitude" $ do
+    forest <-
+      liftIO $
+        execTestDefM (defaultSettings {settingRandomiseExecutionOrder = False}) $ do
+          describe "g1" $ do
+            it "a" (pure () :: IO ())
+            it "b" (pure () :: IO ())
+          describe "g2" $ do
+            it "c" (pure () :: IO ())
+            it "d" (pure () :: IO ())
+          it "e" (pure () :: IO ())
+    let ids = map fst (flattenTestForestWithIds forest)
+    let genCostPair :: Gen (Word, Word)
+        genCostPair = do
+          digits <- choose (1, 7 :: Int)
+          let range = (10 ^ (digits - 1), 10 ^ digits - 1)
+          (,) <$> choose range <*> choose range
+    it "orders the tests the same" $
+      forAll (mapM (const genCostPair) ids) $ \costPairs -> do
+        let orderUnder :: ((Word, Word) -> Word) -> [Text]
+            orderUnder pick =
+              map
+                (renderTestId . fst)
+                (flattenTestForestWithIds (reorderTestForestByTiming (Map.fromList (zip ids (map pick costPairs))) forest))
+        orderUnder fst `shouldBe` orderUnder snd
+
   it "preserves the set of test ids" $ do
     forest <-
       execTestDefM (defaultSettings {settingRandomiseExecutionOrder = False}) $ do
@@ -131,9 +159,9 @@ spec = describe "reorderTestForestByTiming" $ do
           it "c" (pure () :: IO ())
       let costs =
             Map.fromList
-              [ (TestId (("a", 0) :| []), 30),
+              [ (TestId (("a", 0) :| []), 3000),
                 (TestId (("b", 0) :| []), 10),
-                (TestId (("c", 0) :| []), 20)
+                (TestId (("c", 0) :| []), 200)
               ]
       map (renderTestId . fst) (flattenTestForestWithIds (reorderForMutationChild True (Just costs) forest))
         `shouldBe` ["b", "c", "a"]
@@ -146,9 +174,9 @@ spec = describe "reorderTestForestByTiming" $ do
           it "c" (pure () :: IO ())
       let costs =
             Map.fromList
-              [ (TestId (("a", 0) :| []), 30),
+              [ (TestId (("a", 0) :| []), 3000),
                 (TestId (("b", 0) :| []), 10),
-                (TestId (("c", 0) :| []), 20)
+                (TestId (("c", 0) :| []), 200)
               ]
       map (renderTestId . fst) (flattenTestForestWithIds (reorderForMutationChild False (Just costs) forest))
         `shouldBe` ["a", "b", "c"]

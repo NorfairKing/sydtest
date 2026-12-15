@@ -5,7 +5,7 @@ cabal-version: 1.12
 -- see: https://github.com/sol/hpack
 
 name:           sydtest-mutation
-version:        0.1.0.1
+version:        0.1.0.2
 synopsis:       Mutation testing for sydtest
 description:    Mutation testing for sydtest test suites. It builds on the sydtest test framework to introduce mutations into code under test and report which mutations the test suite fails to catch. See https://github.com/NorfairKing/sydtest#readme for more information.
 category:       Testing
@@ -61,7 +61,8 @@ test-suite sydtest-mutation-test
   build-tool-depends:
       sydtest-discover:sydtest-discover
   build-depends:
-      aeson
+      QuickCheck
+    , aeson
     , aeson-pretty
     , async
     , base >=4.7 && <5

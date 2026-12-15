@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.33.5.1] - 2026-12-15
+
+### Changed
+
+* A mutation child orders its covering tests by the order of magnitude of
+  their coverage-phase timings, rather than by the timings themselves.
+  Tests within the same order of magnitude keep the order they would have run
+  in otherwise.
+  Most tests take about the same few milliseconds, so the finer order was
+  measurement noise, and it differed between coverage runs.
+  When a mutation made one of those tests hang until the suite's per-test
+  timeout, whether that test ran first, and so whether the mutation phase took
+  a minute longer, depended on which coverage run it used.
+
 ## [0.33.5.0] - 2026-12-12
 
 ### Changed

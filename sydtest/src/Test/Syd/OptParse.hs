@@ -23,7 +23,6 @@ import Path.IO
 import Paths_sydtest (version)
 import Test.Syd.Run
 import Text.Colour
-import Text.Read (readMaybe)
 
 #ifdef mingw32_HOST_OS
 import System.Console.ANSI (hSupportsANSIColor)
@@ -136,9 +135,11 @@ data MutationChildSettings = MutationChildSettings
   { mutationChildId :: !String,
     mutationChildAugmentedManifestDir :: !(Path Abs Dir),
     mutationChildSuiteName :: !(Maybe Text),
-    -- | How many covering tests may run at once, while the ones started
-    -- before them look hung.  At least one.
-    mutationChildConcurrentTests :: !Word
+    -- | Where in its order of covering tests the child starts, wrapping
+    -- around to the ones before it.
+    -- Children that race each other on one mutation start at different
+    -- positions.
+    mutationChildStartOffset :: !Word
   }
   deriving (Show, Eq, Generic)
 
@@ -317,8 +318,7 @@ resolveMutationSettings Flags {..} =
                   { mutationChildId = mid,
                     mutationChildAugmentedManifestDir = augDir,
                     mutationChildSuiteName = flagMutationSuiteName,
-                    mutationChildConcurrentTests =
-                      fromMaybe defaultMutationConcurrentTests flagMutationConcurrentTests
+                    mutationChildStartOffset = fromMaybe 0 flagMutationStartOffset
                   }
         (False, Nothing, Nothing) -> pure Nothing
 
@@ -326,28 +326,6 @@ resolveMutationSettings Flags {..} =
 -- survivor aborts the run; flip to False locally for the full report.
 defaultMutationFailFast :: Bool
 defaultMutationFailFast = True
-
--- | Default value of 'mutationChildConcurrentTests'.
---
--- Extra tests only start while the ones before them look hung, so this bounds
--- how many hanging tests a child can get past, not how many usually run.
-defaultMutationConcurrentTests :: Word
-defaultMutationConcurrentTests = 4
-
--- | Parse a value for 'mutationChildConcurrentTests'.
---
--- Zero would leave a child unable to run any covering test, and so unable to
--- notice the mutation.
-parseConcurrentTests :: String -> Either String Word
-parseConcurrentTests s =
-  -- Read as an 'Integer' first, because reading a negative number as a 'Word'
-  -- wraps around instead of failing.
-  case readMaybe s :: Maybe Integer of
-    Nothing -> Left (unwords ["Not a number of tests:", show s])
-    Just n
-      | n < 1 -> Left "A mutation child must be able to run at least one test at a time."
-      | n > toInteger (maxBound :: Word) -> Left (unwords ["Too many tests:", show s])
-      | otherwise -> Right (fromInteger n)
 
 defaultSettings :: Settings
 defaultSettings =
@@ -427,7 +405,7 @@ data Flags = Flags
     flagMutationAugmentedManifestDir :: !(Maybe (Path Abs Dir)),
     flagMutationOne :: !(Maybe String),
     flagMutationSuiteName :: !(Maybe Text),
-    flagMutationConcurrentTests :: !(Maybe Word),
+    flagMutationStartOffset :: !(Maybe Word),
     flagMutationCoverageOne :: !(Maybe Text),
     flagMutationCoverageOutput :: !(Maybe FilePath),
     flagMutationCoverageBaselineOutput :: !(Maybe FilePath),
@@ -635,13 +613,13 @@ instance HasParser Flags where
             metavar "NAME",
             hidden
           ]
-    flagMutationConcurrentTests <-
+    flagMutationStartOffset <-
       optional $
         setting
-          [ help "How many covering tests a mutation child may run at once, while the ones before them look hung (used internally by child processes)",
-            reader $ eitherReader parseConcurrentTests,
+          [ help "Where in its order of covering tests a mutation child starts (used internally by child processes)",
+            reader auto,
             option,
-            long "mutation-concurrent-tests",
+            long "mutation-start-offset",
             metavar "INT",
             hidden
           ]

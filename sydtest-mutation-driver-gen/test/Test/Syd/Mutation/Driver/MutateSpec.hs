@@ -8,7 +8,10 @@ import Data.List (isInfixOf)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map.Strict as Map
 import Path (fromAbsFile, fromRelFile, parseAbsDir, relfile, (</>))
-import Path.IO (canonicalizePath, getPermissions, listDirRel, setOwnerExecutable, setPermissions, withSystemTempDir)
+import Path.IO (canonicalizePath, doesFileExist, getPermissions, listDirRel, setOwnerExecutable, setPermissions, withSystemTempDir)
+import System.Exit (ExitCode (..))
+import System.Process.Typed (proc, setStdout, useHandleOpen)
+import System.Timeout (timeout)
 import Test.Syd
 import Test.Syd.Mutation.AugmentedManifest
   ( AugmentedManifest (..),
@@ -23,13 +26,12 @@ import Test.Syd.Mutation.AugmentedManifest
     readAugmentedManifestFile,
     writeAugmentedManifestFile,
   )
-import Test.Syd.Mutation.Driver.Mutate (UnknownCoveringSuite (..), runMutationMode, scheduleGroups, writeChildTask)
-import Test.Syd.Mutation.Driver.OptParse (SuiteConfig (..))
+import Test.Syd.Mutation.Driver.Mutate (UnknownCoveringSuite (..), raceChildren, raceOffsets, raceThresholdMicros, runMutationMode, scheduleGroups, writeChildTask)
+import Test.Syd.Mutation.Driver.OptParse (SuiteConfig (..), defaultConcurrentChildren)
 import Test.Syd.Mutation.Manifest (controlOperatorName)
 import Test.Syd.Mutation.Runtime (MutationId (..))
 import Test.Syd.Mutation.TestBaselineMap (TestBaselineMap (..), readTestBaselineMapDirIfExists)
 import Test.Syd.Mutation.TestId (TestId (..))
-import Test.Syd.OptParse (defaultMutationConcurrentTests)
 
 spec :: Spec
 spec = do
@@ -177,6 +179,64 @@ spec = do
   -- fails with "Text file busy", which the driver counts as a kill.
   describe "runMutationMode" $ sequential runMutationModeSpec
 
+  describe "raceOffsets" $ do
+    it "starts the first child at the first covering test" $
+      raceOffsets 4 100 `shouldBe` 0 :| [25, 50, 75]
+    it "starts no two children at the same covering test" $
+      raceOffsets 4 2 `shouldBe` 0 :| [1]
+    it "starts one child for a single covering test" $
+      raceOffsets 4 1 `shouldBe` 0 :| []
+    it "starts one child when only one may run" $
+      raceOffsets 1 100 `shouldBe` 0 :| []
+
+  describe "raceThresholdMicros" $ do
+    it "gives children whose covering tests are cheap a second" $
+      raceThresholdMicros 1000 `shouldBe` 1000000
+    it "gives children twice what their covering tests cost when that is longer" $
+      raceThresholdMicros 3000000 `shouldBe` 6000000
+    it "does not overflow" $
+      raceThresholdMicros maxBound `shouldBe` maxBound
+
+  describe "raceChildren" $ do
+    it "starts no other child while the first is within its time" $
+      withSystemTempDir "race-children" $ \dir -> do
+        let marker = dir </> [relfile|second-started|]
+            child logName script =
+              (dir </> logName, \h -> setStdout (useHandleOpen h) (proc "sh" ["-c", script]))
+        result <-
+          raceChildren
+            (30 * 1000000)
+            (30 * 1000000)
+            ( child [relfile|first.log|] "sleep 0.2"
+                :| [child [relfile|second.log|] ("touch '" ++ fromAbsFile marker ++ "'")]
+            )
+        result `shouldBe` Just (0, ExitSuccess)
+        doesFileExist marker `shouldReturn` False
+
+    it "lets a later child decide while an earlier one hangs" $
+      withSystemTempDir "race-children" $ \dir -> do
+        let child logName script =
+              (dir </> logName, \h -> setStdout (useHandleOpen h) (proc "sh" ["-c", script]))
+        result <-
+          timeout (20 * 1000000) $
+            raceChildren
+              (30 * 1000000)
+              100000
+              (child [relfile|first.log|] "sleep 60" :| [child [relfile|second.log|] "exit 3"])
+        result `shouldBe` Just (Just (1, ExitFailure 3))
+
+    it "reports that the budget ran out when every child hangs" $
+      withSystemTempDir "race-children" $ \dir -> do
+        let child logName script =
+              (dir </> logName, \h -> setStdout (useHandleOpen h) (proc "sh" ["-c", script]))
+        result <-
+          timeout (20 * 1000000) $
+            raceChildren
+              500000
+              100000
+              (child [relfile|first.log|] "sleep 60" :| [child [relfile|second.log|] "sleep 60"])
+        result `shouldBe` Just Nothing
+
 runMutationModeSpec :: Spec
 runMutationModeSpec = do
   it "runs each mutation child in its suite's resource directory" $
@@ -231,7 +291,7 @@ runMutationModeSpec = do
               outDir
               Nothing
               Nothing
-              defaultMutationConcurrentTests
+              defaultConcurrentChildren
               ( Map.singleton
                   "suite"
                   SuiteConfig
@@ -245,13 +305,21 @@ runMutationModeSpec = do
           canonResource <- canonicalizePath resourceDir
           canonRecorded `shouldBe` canonResource
 
-  it "tells each mutation child how many covering tests it may run at once" $
-    withSystemTempDir "mutate-concurrent-tests" $ \dir -> do
-      let argsFile = dir </> [relfile|child-args.txt|]
-          exeFile = dir </> [relfile|suite-exe|]
+  -- A child that starts at the first covering test hangs, as if the mutation
+  -- made that test loop, and a child that starts anywhere else fails.
+  it "kills a mutation without waiting for a child that hangs on a covering test" $
+    withSystemTempDir "mutate-race" $ \dir -> do
+      let exeFile = dir </> [relfile|suite-exe|]
       writeFile
         (fromAbsFile exeFile)
-        (unlines ["#!/bin/sh", "echo \"$@\" > '" ++ fromAbsFile argsFile ++ "'", "exit 0"])
+        ( unlines
+            [ "#!/bin/sh",
+              "case \"$*\" in",
+              "  *'--mutation-start-offset 0'*) sleep 60 ;;",
+              "  *) exit 1 ;;",
+              "esac"
+            ]
+        )
       perms <- getPermissions exeFile
       setPermissions exeFile (setOwnerExecutable True perms)
       let record =
@@ -271,7 +339,7 @@ runMutationModeSpec = do
                 augmentedMutationRecordContextBefore = [],
                 augmentedMutationRecordContextAfter = [],
                 augmentedMutationRecordCoveringTests =
-                  Map.singleton "suite" [TestId (("t", 0) :| [])],
+                  Map.singleton "suite" [TestId (("t", 0) :| []), TestId (("u", 0) :| [])],
                 augmentedMutationRecordTimeoutMicros = 30000000,
                 augmentedMutationRecordBinding = Nothing,
                 augmentedMutationRecordMitigation = Nothing
@@ -279,21 +347,30 @@ runMutationModeSpec = do
       writeAugmentedManifestFile
         dir
         (AugmentedManifest [AugmentedMutationGroup [record]])
-      _ <-
-        runMutationMode
-          False
-          False
-          dir
-          dir
-          Nothing
-          Nothing
-          3
-          ( Map.singleton
-              "suite"
-              SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
-          )
-      recorded <- readFile (fromAbsFile argsFile)
-      words recorded `shouldSatisfy` isInfixOf ["--mutation-concurrent-tests", "3"]
+      -- Well within the budget, which is what would end the hang otherwise.
+      mReport <-
+        timeout 20000000 $
+          runMutationMode
+            False
+            False
+            dir
+            dir
+            Nothing
+            Nothing
+            2
+            ( Map.singleton
+                "suite"
+                SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
+            )
+      fmap mutationRunReportMutations mReport
+        `shouldBe` Just
+          MutationTally
+            { mutationTallyKilled = 1,
+              mutationTallySurvived = 0,
+              mutationTallyTimedOut = 0,
+              mutationTallyUncovered = 0,
+              mutationTallySkipped = 0
+            }
 
   it "throws UnknownCoveringSuite when the manifest references a suite not in suiteExes" $
     withSystemTempDir "mutate-spec" $ \dir -> do
@@ -323,7 +400,7 @@ runMutationModeSpec = do
         (AugmentedManifest [AugmentedMutationGroup [record]])
       result <-
         Exception.try $
-          runMutationMode False False dir dir Nothing Nothing defaultMutationConcurrentTests Map.empty
+          runMutationMode False False dir dir Nothing Nothing defaultConcurrentChildren Map.empty
       case result of
         Left (UnknownCoveringSuite name _) -> name `shouldBe` "absent-suite"
         Right _ -> expectationFailure "expected UnknownCoveringSuite to be thrown"
@@ -371,7 +448,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
-            defaultMutationConcurrentTests
+            defaultConcurrentChildren
             ( Map.singleton
                 "suite"
                 SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
@@ -425,7 +502,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
-            defaultMutationConcurrentTests
+            defaultConcurrentChildren
             ( Map.singleton
                 "suite"
                 SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
@@ -481,7 +558,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
-            defaultMutationConcurrentTests
+            defaultConcurrentChildren
             ( Map.singleton
                 "suite"
                 SuiteConfig
@@ -542,7 +619,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
-            defaultMutationConcurrentTests
+            defaultConcurrentChildren
             ( Map.singleton
                 "suite"
                 SuiteConfig
@@ -613,7 +690,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
-            defaultMutationConcurrentTests
+            defaultConcurrentChildren
             ( Map.singleton
                 "suite"
                 SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
@@ -666,7 +743,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
-            defaultMutationConcurrentTests
+            defaultConcurrentChildren
             ( Map.singleton
                 "suite"
                 SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}

@@ -15,19 +15,26 @@ module Test.Syd.Mutation.Driver.Mutate
   ( runMutationMode,
     writeChildTask,
     scheduleGroups,
+    raceOffsets,
+    raceThresholdMicros,
+    raceChildren,
     UnknownCoveringSuite (..),
   )
 where
 
+import Control.Applicative (asum)
 import Control.Concurrent (newQSem, signalQSem, threadDelay, waitQSem)
-import Control.Concurrent.Async (mapConcurrently, race)
+import Control.Concurrent.Async (mapConcurrently, withAsync)
 import Control.Concurrent.MVar (MVar, modifyMVar_, newMVar)
-import Control.Concurrent.STM (atomically, modifyTVar', newTVarIO, readTVarIO)
-import Control.Exception (bracket, bracket_)
+import Control.Concurrent.STM (TVar, atomically, check, modifyTVar', newTVarIO, orElse, readTVar, readTVarIO, retry, writeTVar)
+import Control.Exception (bracket_)
 import qualified Control.Exception as Exception
+import Control.Monad (forM)
 import qualified Data.ByteString as SB
 import Data.Foldable (for_)
+import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (sortOn)
+import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as Map
 import Data.Maybe (listToMaybe)
@@ -41,8 +48,8 @@ import GHC.Conc (getNumCapabilities)
 import Path
 import Path.IO (copyFile, ensureDir, ignoringAbsence, withSystemTempDir)
 import System.Exit (ExitCode (..))
-import System.IO (BufferMode (..), IOMode (..), hSetBuffering, stderr, withFile)
-import System.Process.Typed (proc, setStderr, setStdout, setWorkingDir, startProcess, stopProcess, useHandleOpen, waitExitCode)
+import System.IO (BufferMode (..), Handle, IOMode (..), hClose, hSetBuffering, openFile, stderr)
+import System.Process.Typed (ProcessConfig, proc, setStderr, setStdout, setWorkingDir, startProcess, stopProcess, useHandleOpen, waitExitCodeSTM)
 import Test.Syd.Mutation.AugmentedManifest
   ( AugmentedManifest (..),
     AugmentedMutationGroup (..),
@@ -221,8 +228,8 @@ runMutationMode ::
   -- and inconsistent with a lower-volume diff-scoped run.  Mirrors the
   -- coverage phase's @--coverage-jobs@.
   Maybe Word ->
-  -- | How many covering tests each mutation child may run at once, while
-  -- the ones before them look hung.
+  -- | How many mutation children may race each other on one mutation in one
+  -- suite, each starting at a different covering test.
   Word ->
   -- | Map of suite name to its config (exe + resource dir).  The exe is
   -- spawned for each covering suite; the resource dir becomes the child's
@@ -232,7 +239,7 @@ runMutationMode ::
   -- forest the child sees, producing false survivors.
   Map.Map Text SuiteConfig ->
   IO MutationRunReport
-runMutationMode failFast debug augDir outDir childMemLimit mutationJobs concurrentTests suiteConfigs = do
+runMutationMode failFast debug augDir outDir childMemLimit mutationJobs concurrentChildren suiteConfigs = do
   -- LineBuffering on stderr, as the coverage phase does, so each progress
   -- line reaches the fd when it ends rather than when the buffer happens to
   -- fill.  Under a block buffer a line is cut wherever the flush lands, and
@@ -472,68 +479,77 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs concurre
       -- Only the run of the child is classified: an exception from preparing
       -- its directory says nothing about whether a test noticed the mutation.
       withSystemTempDir "mutation-child" $ \tmpDir -> do
-        let logPath = tmpDir </> [relfile|child.log|]
         let childAugDir = tmpDir </> [reldir|augmented|]
         writeChildTask baselines record suiteName childAugDir
-        let args =
-              [ "--mutation-one",
-                renderMutationId mid,
-                "--mutation-augmented-manifest-dir",
-                fromAbsDir childAugDir,
-                "--mutation-suite-name",
-                suiteNameStr,
-                "--mutation-concurrent-tests",
-                show concurrentTests
-              ]
-                ++ rtsArgs
+        let coveringHere =
+              Map.findWithDefault [] suiteName (augmentedMutationRecordCoveringTests record)
+            costs = maybe Map.empty (\(TestBaselineMap m) -> m) baselines
+            staggerMicros =
+              raceThresholdMicros (sum [Map.findWithDefault 0 t costs | t <- coveringHere])
+            -- Per-mutation monotonic-clock budget computed by the coverage
+            -- phase.
+            timeoutMicros = augmentedMutationRecordTimeoutMicros record
+            -- Cap the threadDelay argument at maxBound Int so very large
+            -- budgets don't overflow when converted to the Int that
+            -- threadDelay expects.
+            budgetMicros =
+              if timeoutMicros >= fromIntegral (maxBound :: Int)
+                then maxBound :: Int
+                else fromIntegral timeoutMicros
+        racers <-
+          forM (NE.zip (0 :| [1 :: Int ..]) (raceOffsets concurrentChildren (length coveringHere))) $ \(i, offset) -> do
+            logPath <- (tmpDir </>) <$> parseRelFile ("child-" ++ show i ++ ".log")
+            let args =
+                  [ "--mutation-one",
+                    renderMutationId mid,
+                    "--mutation-augmented-manifest-dir",
+                    fromAbsDir childAugDir,
+                    "--mutation-suite-name",
+                    suiteNameStr,
+                    "--mutation-start-offset",
+                    show offset
+                  ]
+                    ++ rtsArgs
+                childProc logHandle =
+                  -- Run the child in the suite's resource directory, so it
+                  -- enumerates the same spec forest (and resolves the same
+                  -- relative resource paths) the coverage phase recorded
+                  -- covering-test ids against.
+                  maybe id (setWorkingDir . fromAbsDir) mResourceDir $
+                    setStdout (useHandleOpen logHandle) $
+                      setStderr (useHandleOpen logHandle) $
+                        proc exe args
+            pure (logPath, childProc)
+        let logOf i = maybe (fst (NE.head racers)) fst (listToMaybe (drop i (NE.toList racers)))
         classifySyncExceptionAsKilled $ do
-          (outcomeRaw, elapsedMicros) <-
-            withFile (fromAbsFile logPath) WriteMode $ \logHandle -> do
-              let childProc =
-                    -- Run the child in the suite's resource directory, so it
-                    -- enumerates the same spec forest (and resolves the same
-                    -- relative resource paths) the coverage phase recorded
-                    -- covering-test ids against.
-                    maybe id (setWorkingDir . fromAbsDir) mResourceDir $
-                      setStdout (useHandleOpen logHandle) $
-                        setStderr (useHandleOpen logHandle) $
-                          proc exe args
-                  -- Per-mutation monotonic-clock budget computed by the
-                  -- coverage phase.
-                  timeoutMicros = augmentedMutationRecordTimeoutMicros record
-                  -- Cap the threadDelay argument at maxBound Int so very
-                  -- large budgets don't overflow when converted to the
-                  -- Int that threadDelay expects.
-                  micros =
-                    if timeoutMicros >= fromIntegral (maxBound :: Int)
-                      then maxBound :: Int
-                      else fromIntegral timeoutMicros
-              startTime <- getMonotonicTimeNSec
-              raw <- startProcessAndWait childProc micros
-              endTime <- getMonotonicTimeNSec
-              pure (raw, diffMonotonicMicros endTime startTime)
+          startTime <- getMonotonicTimeNSec
+          outcomeRaw <- raceChildren budgetMicros staggerMicros racers
+          endTime <- getMonotonicTimeNSec
+          let elapsedMicros = diffMonotonicMicros endTime startTime
           case outcomeRaw of
-            Left () -> do
-              -- Timed out: parent killed the child.  Preserve whatever
-              -- the child managed to write so the report retains useful
+            Nothing -> do
+              -- Timed out: parent killed the children.  Preserve whatever
+              -- the first one managed to write so the report retains useful
               -- context.
-              mRelFile <- copyChildLog "timeout-" mid suiteName logPath
+              mRelFile <- copyChildLog "timeout-" mid suiteName (fst (NE.head racers))
               pure (SuiteTimedOut elapsedMicros mRelFile)
-            Right ec -> case ec of
-              ExitFailure _ -> do
-                -- A kill is the expected outcome and its output says nothing,
-                -- except for a control: a no-op cannot legitimately be killed,
-                -- so the child's output is the only place that names the test
-                -- which killed it, and without it the flaky test behind a
-                -- control failure cannot be found.
-                mRelFile <-
-                  if isControlOperator (augmentedMutationRecordOperator record)
-                    then copyChildLog "control-failure-" mid suiteName logPath
-                    else pure Nothing
-                pure (SuiteKilled mRelFile)
-              ExitSuccess -> do
-                mRelFile <- copyChildLog "survivor-" mid suiteName logPath
-                pure (SuiteSurvived mRelFile)
+            Just (i, ec) ->
+              let logPath = logOf i
+               in case ec of
+                    ExitFailure _ -> do
+                      -- A kill is the expected outcome and its output says nothing,
+                      -- except for a control: a no-op cannot legitimately be killed,
+                      -- so the child's output is the only place that names the test
+                      -- which killed it, and without it the flaky test behind a
+                      -- control failure cannot be found.
+                      mRelFile <-
+                        if isControlOperator (augmentedMutationRecordOperator record)
+                          then copyChildLog "control-failure-" mid suiteName logPath
+                          else pure Nothing
+                      pure (SuiteKilled mRelFile)
+                    ExitSuccess -> do
+                      mRelFile <- copyChildLog "survivor-" mid suiteName logPath
+                      pure (SuiteSurvived mRelFile)
 
     copyChildLog prefix mid suiteName logPath = do
       let suiteNameStr = T.unpack suiteName
@@ -551,21 +567,112 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs concurre
           copyFile logPath (outDir </> relFile)
           pure (Just relFile)
 
-    -- Race the child against a delay; on timeout, stop the process
-    -- (SIGTERM via System.Process.Typed's stopProcess; SIGKILL follows
-    -- after the library's grace period) and report a Left (timeout)
-    -- outcome.
-    --
-    -- bracket guarantees the child is reaped on both the timeout-wins
-    -- branch and on async exceptions propagating into this thread.  When
-    -- the inner branch wins, the child has already been reaped by
-    -- 'waitExitCode'; the cleanup's 'stopProcess' then calls
-    -- 'waitForProcess' on an already-reaped pid and throws ECHILD.
-    -- 'ignoringAbsence' silences exactly that not-found case and rethrows
-    -- anything else.
-    startProcessAndWait childProc micros =
-      bracket (startProcess childProc) (ignoringAbsence . stopProcess) $ \p -> do
-        result <- race (threadDelay micros) (waitExitCode p)
-        case result of
-          Left () -> pure (Left ())
-          Right ec -> pure (Right ec)
+-- | Where in its order of covering tests each racing mutation child starts,
+-- given how many children may race and how many covering tests there are.
+--
+-- The starting points are spread evenly, and no two children start at the
+-- same one, so there are never more children than covering tests.
+raceOffsets :: Word -> Int -> NonEmpty Word
+raceOffsets concurrentChildren coveringTests =
+  let children = max 1 (toInteger concurrentChildren)
+      tests = toInteger coveringTests
+      later =
+        map NE.head $
+          NE.group $
+            filter (> 0) [k * tests `div` children | k <- [1 .. children - 1]]
+   in fmap fromInteger (0 :| later)
+
+-- | How long the newest racing mutation child may run before the next one
+-- starts, in microseconds, given what its covering tests cost on their own,
+-- in microseconds.
+--
+-- A child that has taken twice as long as all of its covering tests together
+-- is most likely stuck on one of them.
+-- The floor covers what the baselines leave out, such as starting the process
+-- and building its spec forest.
+raceThresholdMicros :: Word -> Int
+raceThresholdMicros coveringBaselineSum =
+  let minimumMicros = 1000000 :: Integer
+   in fromInteger $
+        min
+          (toInteger (maxBound :: Int))
+          (max minimumMicros (2 * toInteger coveringBaselineSum))
+
+-- | What ends a wait in 'raceChildren'.
+data RaceEvent
+  = RaceChildExited !Int !ExitCode
+  | RaceBudgetRanOut
+  | RaceNextChildDue
+
+-- | Run mutation children that race each other on one mutation, until one of
+-- them exits or the mutation's budget runs out.
+--
+-- The first child starts right away.
+-- Whenever the newest child has run for the stagger time and no child has
+-- exited, the next one starts alongside the others.
+-- Every child runs all of the mutation's covering tests, each from a
+-- different starting point, so the first one to exit decides: a failure
+-- kills the mutation, and a pass means every covering test passed.
+-- Otherwise a mutation that makes one covering test hang would hold up the
+-- others until the budget ran out, even when another covering test would
+-- kill it in milliseconds.
+-- Each child has a heap of its own, so tests that hang while filling memory
+-- still run into their heap limit as soon as they would on their own.
+--
+-- Returns which child exited first, counting from zero, and how, or 'Nothing'
+-- when the budget ran out first.
+-- Every child still running is stopped before this returns.
+raceChildren ::
+  -- | The mutation's budget, in microseconds.
+  Int ->
+  -- | How long the newest child may run before the next one starts, in
+  -- microseconds.
+  Int ->
+  -- | For each child, in the order they start in: where it writes its
+  -- output, and how to run it given the handle to write that output to.
+  NonEmpty (Path Abs File, Handle -> ProcessConfig () () ()) ->
+  IO (Maybe (Int, ExitCode))
+raceChildren budgetMicros staggerMicros children = do
+  startedRef <- newIORef []
+  let start (i, (logPath, childProc)) = do
+        logHandle <- openFile (fromAbsFile logPath) WriteMode
+        process <- startProcess (childProc logHandle) `Exception.onException` hClose logHandle
+        modifyIORef' startedRef ((process, logHandle) :)
+        pure (i, process)
+      -- When a child has already exited, 'stopProcess' reaps a pid that
+      -- typed-process reaped already, and throws ECHILD.
+      -- 'ignoringAbsence' silences exactly that not-found case and rethrows
+      -- anything else.
+      stopAll = do
+        started <- readIORef startedRef
+        for_ started $ \(process, logHandle) ->
+          ignoringAbsence (stopProcess process) `Exception.finally` hClose logHandle
+      indexed = NE.zip (0 :| [1 ..]) children
+  (`Exception.finally` stopAll) $
+    withTimer budgetMicros $ \budgetRanOut -> do
+      let race' running pending =
+            withTimer staggerMicros $ \nextChildDue -> do
+              event <-
+                atomically $
+                  asum [RaceChildExited i <$> waitExitCodeSTM process | (i, process) <- running]
+                    `orElse` (RaceBudgetRanOut <$ (readTVar budgetRanOut >>= check))
+                    `orElse` ( case pending of
+                                 [] -> retry
+                                 _ -> RaceNextChildDue <$ (readTVar nextChildDue >>= check)
+                             )
+              case (event, pending) of
+                (RaceChildExited i ec, _) -> pure (Just (i, ec))
+                (RaceBudgetRanOut, _) -> pure Nothing
+                (RaceNextChildDue, []) -> race' running []
+                (RaceNextChildDue, next : rest) -> do
+                  started <- start next
+                  race' (started : running) rest
+      first <- start (NE.head indexed)
+      race' [first] (NE.tail indexed)
+
+-- | Run an action with a flag that is raised once the given number of
+-- microseconds has passed.
+withTimer :: Int -> (TVar Bool -> IO a) -> IO a
+withTimer micros func = do
+  raised <- newTVarIO False
+  withAsync (threadDelay micros >> atomically (writeTVar raised True)) (const (func raised))

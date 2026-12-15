@@ -2,7 +2,7 @@
 , genvalidity-containers, genvalidity-path, genvalidity-sydtest
 , genvalidity-text, lib, path, path-io, safe-coloured-text, sydtest
 , sydtest-discover, sydtest-mutation-driver
-, sydtest-mutation-runtime, text
+, sydtest-mutation-runtime, text, typed-process
 }:
 mkDerivation {
   pname = "sydtest-mutation-driver-gen";
@@ -15,7 +15,7 @@ mkDerivation {
   testHaskellDepends = [
     base bytestring containers genvalidity-sydtest path path-io
     safe-coloured-text sydtest sydtest-mutation-driver
-    sydtest-mutation-runtime text
+    sydtest-mutation-runtime text typed-process
   ];
   testToolDepends = [ sydtest-discover ];
   homepage = "https://github.com/NorfairKing/sydtest#readme";

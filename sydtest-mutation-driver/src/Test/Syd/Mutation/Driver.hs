@@ -105,7 +105,7 @@ runDriver MutationDriverSettings {..} = do
       mutationDriverSettingOutDir
       mutationDriverSettingChildMemLimit
       mutationDriverSettingMutationJobs
-      mutationDriverSettingConcurrentTests
+      mutationDriverSettingConcurrentChildren
       suites
   hFlush stdout
   -- A failed control fails this run even without --fail-fast, which a

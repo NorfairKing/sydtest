@@ -2,11 +2,15 @@
 
 ## [0.5.0.0] - 2026-12-15
 
-### Added
+### Changed
 
-* `--mutation-concurrent-tests`, passed on to every mutation child: how many
-  covering tests a child may run at once while the ones before them look hung.
-  Defaults to 4.
+* When a mutation child has run for twice what its covering tests cost on
+  their own, at least a second, the driver starts another child alongside it
+  that starts at a different covering test, so one covering test that hangs
+  no longer holds up the others.
+  The first child to exit decides the mutation.
+  `--mutation-concurrent-children` bounds how many race on one mutation, and
+  defaults to 4.
   Test suites must be built with `sydtest >= 0.34.0.0`.
 
 ## [0.4.4.0] - 2026-12-12

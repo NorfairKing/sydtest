@@ -23,7 +23,7 @@ instance Validity MutationDriverSettings where
   validate settings =
     mconcat
       [ genericValidate settings,
-        declare "a mutation child may run at least one test at a time" (mutationDriverSettingConcurrentTests settings >= 1)
+        declare "at least one mutation child runs" (mutationDriverSettingConcurrentChildren settings >= 1)
       ]
 
 instance GenValid MutationDriverSettings
@@ -40,7 +40,7 @@ instance Validity DiffSettings where
   validate settings =
     mconcat
       [ genericValidate settings,
-        declare "a mutation child may run at least one test at a time" (diffSettingConcurrentTests settings >= 1)
+        declare "at least one mutation child runs" (diffSettingConcurrentChildren settings >= 1)
       ]
 
 instance GenValid DiffSettings

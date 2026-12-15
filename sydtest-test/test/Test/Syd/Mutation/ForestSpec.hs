@@ -2,33 +2,49 @@
 
 module Test.Syd.Mutation.ForestSpec (spec) where
 
-import Data.List.NonEmpty (NonEmpty (..))
+import qualified Data.List.NonEmpty as NE
 import Test.Syd
 import Test.Syd.Mutation.Forest
-import Test.Syd.Mutation.TestId (TestId (..))
+import Test.Syd.Mutation.TestId (TestId (..), renderTestId)
 import Test.Syd.OptParse
 
 spec :: Spec
 spec =
-  describe "annotateTestForestWithIds" $ do
-    it "annotates every test with the id it is recorded under" $ do
+  describe "rotateTestForest" $ do
+    it "starts at the given position and runs the tests before it last" $ do
       forest <-
         execTestDefM (defaultSettings {settingRandomiseExecutionOrder = False}) $ do
           it "a" (pure () :: IO ())
-          it "a" (pure () :: IO ())
-          describe "d" $ do
-            it "a" (pure () :: IO ())
-            sequential $ it "b" (pure () :: IO ())
-          pending "p"
-          it "a" (pure () :: IO ())
-      flattenTestForestWithIds (annotateTestForestWithIds forest)
-        `shouldBe` [(tid, tid) | (tid, ()) <- flattenTestForestWithIds forest]
+          it "b" (pure () :: IO ())
+          it "c" (pure () :: IO ())
+      map (renderTestId . fst) (flattenTestForestWithIds (rotateTestForest 1 forest))
+        `shouldBe` ["b", "c", "a"]
 
-    it "keeps a test's id after a same-named sibling before it is filtered out" $ do
+    it "leaves the order alone at the first position" $ do
       forest <-
         execTestDefM (defaultSettings {settingRandomiseExecutionOrder = False}) $ do
           it "a" (pure () :: IO ())
+          it "b" (pure () :: IO ())
+      map (renderTestId . fst) (flattenTestForestWithIds (rotateTestForest 0 forest))
+        `shouldBe` ["a", "b"]
+
+    it "wraps a position past the last test around" $ do
+      forest <-
+        execTestDefM (defaultSettings {settingRandomiseExecutionOrder = False}) $ do
           it "a" (pure () :: IO ())
-      let second = TestId (("a", 1) :| [])
-      map snd (flattenTestForestWithIds (filterTestForestByTrie (testIdTrieFromList [second]) (annotateTestForestWithIds forest)))
-        `shouldBe` [second]
+          it "b" (pure () :: IO ())
+          it "c" (pure () :: IO ())
+      map (renderTestId . fst) (flattenTestForestWithIds (rotateTestForest 4 forest))
+        `shouldBe` ["b", "c", "a"]
+
+    it "splits a group at the position and keeps every test in it" $ do
+      forest <-
+        execTestDefM (defaultSettings {settingRandomiseExecutionOrder = False}) $ do
+          describe "group" $ do
+            it "a" (pure () :: IO ())
+            it "b" (pure () :: IO ())
+          it "c" (pure () :: IO ())
+      -- The group ends up on both sides, as two groups of the same name, so the
+      -- second one gets a sibling index of its own in the rotated forest.
+      [map fst (NE.toList steps) | (TestId steps, ()) <- flattenTestForestWithIds (rotateTestForest 1 forest)]
+        `shouldBe` [["group", "b"], ["c"], ["group", "a"]]

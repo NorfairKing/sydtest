@@ -20,6 +20,8 @@ module Test.Syd.Mutation.Driver.OptParse
     MutationDriverSettings (..),
     defaultCoverageRetry,
     defaultFailFast,
+    defaultConcurrentChildren,
+    parseConcurrentChildren,
 
     -- * 'coverage' subcommand
     CoverageSettings (..),
@@ -35,7 +37,7 @@ import GHC.Generics (Generic)
 import OptEnvConf
 import Path
 import Paths_sydtest_mutation_driver (version)
-import Test.Syd.OptParse (defaultMutationConcurrentTests, parseConcurrentTests)
+import Text.Read (readMaybe)
 
 -- | Configuration for one sydtest test suite executable that the driver
 -- spawns as a coverage child and as a mutation child.  The driver builds
@@ -123,8 +125,8 @@ data MutationDriverSettings = MutationDriverSettings
     -- | Max mutation children to run concurrently ('Nothing' =
     -- 'getNumCapabilities').
     mutationDriverSettingMutationJobs :: !(Maybe Word),
-    -- | How many covering tests each mutation child may run at once.
-    mutationDriverSettingConcurrentTests :: !Word,
+    -- | How many mutation children may race each other on one mutation.
+    mutationDriverSettingConcurrentChildren :: !Word,
     mutationDriverSettingAugmentedManifestDir :: !(Path Abs Dir),
     mutationDriverSettingOutDir :: !(Path Abs Dir),
     mutationDriverSettingFailFast :: !Bool,
@@ -185,8 +187,8 @@ data DiffSettings = DiffSettings
     -- | Max mutation children to run concurrently ('Nothing' =
     -- 'getNumCapabilities').
     diffSettingMutationJobs :: !(Maybe Word),
-    -- | How many covering tests each mutation child may run at once.
-    diffSettingConcurrentTests :: !Word,
+    -- | How many mutation children may race each other on one mutation.
+    diffSettingConcurrentChildren :: !Word,
     -- | Output directory for report.json\/report.txt\/per-suite logs.
     diffSettingOutDir :: !(Path Abs Dir),
     -- | Whether to abort on the first surviving or uncovered mutation.
@@ -240,7 +242,7 @@ mutationDriverSettingsParser = do
           metavar "LIMIT"
         ]
   mutationDriverSettingMutationJobs <- mutationJobsParser
-  mutationDriverSettingConcurrentTests <- concurrentTestsParser
+  mutationDriverSettingConcurrentChildren <- concurrentChildrenParser
   mutationDriverSettingAugmentedManifestDir <-
     directoryPathSetting
       [ help "Directory for manifest-augmented.json (required)",
@@ -347,7 +349,7 @@ diffSettingsParser = do
           metavar "LIMIT"
         ]
   diffSettingMutationJobs <- mutationJobsParser
-  diffSettingConcurrentTests <- concurrentTestsParser
+  diffSettingConcurrentChildren <- concurrentChildrenParser
   diffSettingOutDir <-
     directoryPathSetting
       [ help "Output directory: where the driver writes report.txt, report.json, and per-suite *.log files (required)",
@@ -379,18 +381,41 @@ mutationJobsParser =
         metavar "INT"
       ]
 
--- | The @--mutation-concurrent-tests@ option, shared by the @run@ and @diff@
--- subcommands, and passed on to every mutation child.
-concurrentTestsParser :: Parser Word
-concurrentTestsParser =
+-- | The @--mutation-concurrent-children@ option, shared by the @run@ and
+-- @diff@ subcommands.
+concurrentChildrenParser :: Parser Word
+concurrentChildrenParser =
   setting
-    [ help "How many covering tests each mutation child may run at once, while the ones before them look hung",
-      reader $ eitherReader parseConcurrentTests,
+    [ help "How many mutation children may race each other on one mutation, each starting at a different covering test, once the ones before them look hung",
+      reader $ eitherReader parseConcurrentChildren,
       option,
-      long "mutation-concurrent-tests",
+      long "mutation-concurrent-children",
       metavar "INT",
-      value defaultMutationConcurrentTests
+      value defaultConcurrentChildren
     ]
+
+-- | Default value of @--mutation-concurrent-children@.
+--
+-- Another child only starts while the ones before it look hung, so this
+-- bounds how many hanging covering tests a mutation can get past, not how many
+-- children usually run.
+defaultConcurrentChildren :: Word
+defaultConcurrentChildren = 4
+
+-- | Parse a value for @--mutation-concurrent-children@.
+--
+-- Zero children could not run any covering test, and so could not notice
+-- the mutation.
+parseConcurrentChildren :: String -> Either String Word
+parseConcurrentChildren s =
+  -- Read as an 'Integer' first, because reading a negative number as a
+  -- 'Word' wraps around instead of failing.
+  case readMaybe s :: Maybe Integer of
+    Nothing -> Left (unwords ["Not a number of children:", show s])
+    Just n
+      | n < 1 -> Left "At least one mutation child must run."
+      | n > toInteger (maxBound :: Word) -> Left (unwords ["Too many children:", show s])
+      | otherwise -> Right (fromInteger n)
 
 -- | The @--debug@ switch, shared by the @run@ and @diff@ subcommands:
 -- additionally print each mutation's full source diff as it is tested.

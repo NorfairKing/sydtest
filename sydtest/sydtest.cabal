@@ -47,7 +47,6 @@ library
       Test.Syd.MutationMode.CoverageListLocations
       Test.Syd.MutationMode.Single
       Test.Syd.MutationMode.SingleCoverage
-      Test.Syd.MutationMode.Stagger
       Test.Syd.OptParse
       Test.Syd.Output
       Test.Syd.Output.Common

@@ -3,17 +3,15 @@
 
 -- | The child-process entry point invoked once per mutation when the parent
 -- mutation runner spawns it.  Filters the spec to the tests that cover the
--- requested mutation, sets the mutation as active, and runs them under
--- fail-fast.
+-- requested mutation, sets the mutation as active, and runs them synchronously
+-- under fail-fast.
 module Test.Syd.MutationMode.Single
   ( runSingleMutationMode,
-    runMutationChildForest,
     mutationChildSpecForest,
     mutationChildSettings,
   )
 where
 
-import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import GHC.Conc (setNumCapabilities)
@@ -24,16 +22,15 @@ import Test.Syd.Mutation.AugmentedManifest
     lookupAugmentedMutationRecord,
     readAugmentedManifestFile,
   )
-import Test.Syd.Mutation.Forest (annotateTestForestWithIds, filterTestForestByTrie, reorderForMutationChild, testIdTrieFromList)
+import Test.Syd.Mutation.Forest (filterTestForestByTrie, reorderForMutationChild, rotateTestForest, testIdTrieFromList)
 import Test.Syd.Mutation.Runtime (parseMutationId, setActiveMutation)
 import Test.Syd.Mutation.TestBaselineMap (TestBaselineMap (..), readTestBaselineMapDirIfExists)
 import Test.Syd.Mutation.TestId (TestId)
-import Test.Syd.MutationMode.Stagger (newStagger, staggerTestForest)
 import Test.Syd.OptParse
 import Test.Syd.Output (printOutputSpecForest)
 import Test.Syd.Run (Timed (..))
-import Test.Syd.Runner.Asynchronous (runSpecForestAsynchronouslyCancellingOnFailFast)
-import Test.Syd.SpecDef (ResultForest, SpecDefForest, TestForest, shouldExitFail)
+import Test.Syd.Runner.Synchronous (runSpecForestSynchronously)
+import Test.Syd.SpecDef (TestForest, shouldExitFail)
 
 -- | Child process: run only the tests covering a single mutation and exit
 -- with the appropriate exit code.
@@ -43,8 +40,8 @@ import Test.Syd.SpecDef (ResultForest, SpecDefForest, TestForest, shouldExitFail
 -- (single-suite / backward-compatible behaviour).
 runSingleMutationMode :: Settings -> MutationChildSettings -> Spec -> IO ()
 runSingleMutationMode settings mutChild spec = do
-  -- The parent runs one child per capability, and a child only runs a second
-  -- test while the one before it looks hung.
+  -- The tests run one at a time, and the parent runs one child per
+  -- capability.
   -- More capabilities would only make every child run the parallel garbage
   -- collector on every core, and slow the others down.
   -- This is a no-op in a program built without -threaded.
@@ -66,55 +63,30 @@ runSingleMutationMode settings mutChild spec = do
         Nothing ->
           -- single-suite / backward-compat: union of all suites
           concatMap snd (Map.toList coveringTestsMap)
-      idForest = annotateTestForestWithIds specForest
       forest = case coveringTests of
-        [] -> idForest
-        ts -> filterTestForestByTrie (testIdTrieFromList ts) idForest
+        [] -> specForest
+        ts -> filterTestForestByTrie (testIdTrieFromList ts) specForest
+  -- Order the covering tests cheapest-first so the fail-fast run reaches a
+  -- killing test sooner.  This is a drop-in alternative to execution-order
+  -- randomisation, so 'reorderForMutationChild' only reorders when the suite
+  -- has randomisation enabled; if the author fixed the order
+  -- (--no-randomise-execution-order), the forest is left as-is.  'execTestDefM'
+  -- above already ran the (seeded) shuffle that keeps ids in sync with the
+  -- coverage phase, which is why the reorder happens after filtering.
   mBaseline <- readTestBaselineMapDirIfExists (mutationChildAugmentedManifestDir mutChild)
+  let orderedForest =
+        rotateTestForest (mutationChildStartOffset mutChild) $
+          reorderForMutationChild
+            (settingRandomiseExecutionOrder settings)
+            (fmap (\(TestBaselineMap costs) -> costs) mBaseline)
+            forest
   setActiveMutation (Just mid)
-  timedResult <-
-    runMutationChildForest
-      settings
-      (mutationChildConcurrentTests mutChild)
-      (fmap (\(TestBaselineMap costs) -> costs) mBaseline)
-      forest
+  timedResult <- runSpecForestSynchronously (mutationChildSettings settings) orderedForest
   setActiveMutation Nothing
   printOutputSpecForest settings timedResult
   if shouldExitFail settings (timedValue timedResult)
     then exitWith (ExitFailure 1)
     else exitSuccess
-
--- | Run a child's covering tests, given each one's baseline, until the first
--- one fails.
---
--- The tests run cheapest first, so the run reaches a killing test sooner.
--- This is a drop-in alternative to execution-order randomisation, so
--- 'reorderForMutationChild' only reorders when the suite has randomisation
--- enabled; if the author fixed the order (--no-randomise-execution-order), the
--- forest is left as-is.
---
--- The tests run one at a time, except that a test that has overrun its
--- baseline by far lets the next one start alongside it, up to the given
--- number at once (see "Test.Syd.MutationMode.Stagger").
--- Otherwise a mutation that makes one covering test loop forever would hold up
--- the others until that test times out, even when another would kill the
--- mutation in milliseconds.
-runMutationChildForest ::
-  Settings ->
-  -- | How many covering tests may run at once.
-  Word ->
-  -- | Each covering test's baseline, in microseconds.
-  Maybe (Map TestId Word) ->
-  SpecDefForest '[] () TestId ->
-  IO (Timed ResultForest)
-runMutationChildForest settings concurrentTests mBaselines forest = do
-  let orderedForest = reorderForMutationChild (settingRandomiseExecutionOrder settings) mBaselines forest
-  stagger <- newStagger
-  let staggeredForest = staggerTestForest stagger (fromMaybe Map.empty mBaselines) orderedForest
-  runSpecForestAsynchronouslyCancellingOnFailFast
-    (mutationChildSettings settings)
-    concurrentTests
-    staggeredForest
 
 -- | The forest a child runs.
 --

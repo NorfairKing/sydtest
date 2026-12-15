@@ -107,6 +107,7 @@ runDriver MutationDriverSettings {..} = do
       mutationDriverSettingAugmentedManifestDir
       mutationDriverSettingOutDir
       mutationDriverSettingChildMemLimit
+      mutationDriverSettingChildCapabilities
       mutationDriverSettingMutationJobs
       suites
   hFlush stdout
@@ -200,6 +201,7 @@ runCoverage CoverageSettings {..} = do
         coverageSettingAugmentedManifestDir
         coverageSettingCoverageJobs
         coverageSettingCoverageRetry
+        coverageSettingChildCapabilities
         coverageSettingFailFast
     )
     (Map.toAscList suites)
@@ -212,10 +214,11 @@ runOneSuiteCoverage ::
   Path Abs Dir ->
   Maybe Word ->
   Word ->
+  ChildCapabilities ->
   Bool ->
   (Text, SuiteConfig) ->
   IO ()
-runOneSuiteCoverage manifests augmentedManifestDir coverageJobs coverageRetry failFast (suiteName, SuiteConfig {suiteConfigExe, suiteConfigResourceDir}) =
+runOneSuiteCoverage manifests augmentedManifestDir coverageJobs coverageRetry childCapabilities failFast (suiteName, SuiteConfig {suiteConfigExe, suiteConfigResourceDir}) =
   withMaybeCurrentDir suiteConfigResourceDir $
     runCoverageMode
       failFast
@@ -223,6 +226,7 @@ runOneSuiteCoverage manifests augmentedManifestDir coverageJobs coverageRetry fa
       augmentedManifestDir
       coverageJobs
       coverageRetry
+      childCapabilities
       suiteName
       suiteConfigExe
 

@@ -26,6 +26,7 @@ import Test.Syd.Mutation.Driver.Coverage
     runCoverageMode,
   )
 import Test.Syd.Mutation.Driver.Executable (writeExecutableFile)
+import Test.Syd.Mutation.Driver.OptParse (ChildCapabilities (..))
 import Test.Syd.Mutation.Manifest (MutationGroup (..), MutationManifest (..), MutationRecord (..), controlOperatorName, writeManifestFile)
 import Test.Syd.Mutation.Runtime (MutationId (..))
 import Test.Syd.Mutation.TestBaselineMap (TestBaselineMap (..), writeTestBaselineMapFile)
@@ -76,14 +77,14 @@ spec = do
       withSystemTempDir "child-startup" $ \tmpDir -> do
         let exeFile = tmpDir </> [relfile|suite-exe|]
         writeExecutableFile exeFile (unlines ["#!/bin/sh", "sleep 0.2"])
-        startup <- measureChildStartupMicros 60_000_000 "suite" exeFile
+        startup <- measureChildStartupMicros 60_000_000 [] "suite" exeFile
         startup `shouldSatisfy` (>= 200_000)
 
     it "takes the limit when the child does not finish within it" $
       withSystemTempDir "child-startup" $ \tmpDir -> do
         let exeFile = tmpDir </> [relfile|suite-exe|]
         writeExecutableFile exeFile (unlines ["#!/bin/sh", "exec sleep 3600"])
-        startup <- measureChildStartupMicros 200_000 "suite" exeFile
+        startup <- measureChildStartupMicros 200_000 [] "suite" exeFile
         startup `shouldBe` 200_000
 
     it "measures a child that fails, as one that runs no test does" $
@@ -91,7 +92,7 @@ spec = do
       withSystemTempDir "child-startup" $ \tmpDir -> do
         let exeFile = tmpDir </> [relfile|suite-exe|]
         writeExecutableFile exeFile (unlines ["#!/bin/sh", "sleep 0.2", "exit 1"])
-        startup <- measureChildStartupMicros 60_000_000 "suite" exeFile
+        startup <- measureChildStartupMicros 60_000_000 [] "suite" exeFile
         startup `shouldSatisfy` (\s -> s >= 200_000 && s < 60_000_000)
 
     it "gives the child a mutation that no site has and a covering test that no suite has" $
@@ -109,13 +110,32 @@ spec = do
                 "done"
               ]
           )
-        _ <- measureChildStartupMicros 60_000_000 "suite" exeFile
+        _ <- measureChildStartupMicros 60_000_000 [] "suite" exeFile
         AugmentedManifest groups <- readAugmentedManifestFile tmpDir
         [ (augmentedMutationRecordId r, augmentedMutationRecordCoveringTests r)
           | AugmentedMutationGroup rs <- groups,
             r <- rs
           ]
           `shouldBe` [(childStartupMutationId, Map.singleton "suite" [childStartupTestId])]
+
+    it "starts the child with the RTS flags the suite's mutation children get" $
+      -- The startup is part of every budget, so measuring a start that is
+      -- faster than a mutation child's would make budgets too short.
+      withSystemTempDir "child-startup" $ \tmpDir -> do
+        let exeFile = tmpDir </> [relfile|suite-exe|]
+            argsFile = tmpDir </> [relfile|args|]
+        writeExecutableFile
+          exeFile
+          ( unlines
+              [ "#!/bin/sh",
+                "for arg in \"$@\"; do",
+                "  case \"$arg\" in +RTS|-RTS|-N*) echo \"$arg\" >> '" ++ fromAbsFile argsFile ++ "';; esac",
+                "done"
+              ]
+          )
+        _ <- measureChildStartupMicros 60_000_000 ["-N2"] "suite" exeFile
+        recorded <- readFile (fromAbsFile argsFile)
+        recorded `shouldBe` concat (replicate 3 (unlines ["+RTS", "-N2", "-RTS"]))
 
   describe "annotateRecord" annotateRecordSpec
 
@@ -171,7 +191,7 @@ spec = do
                 "esac"
               ]
           )
-        finished <- timeout 30_000_000 $ runCoverageMode False [manifestDir] augDir Nothing 0 "suite" exeFile
+        finished <- timeout 30_000_000 $ runCoverageMode False [manifestDir] augDir Nothing 0 ChildCapabilitiesAsLinked "suite" exeFile
         finished `shouldBe` Just ()
 
 annotateRecordSpec :: Spec

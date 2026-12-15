@@ -25,7 +25,7 @@ import Test.Syd.Mutation.AugmentedManifest
   )
 import Test.Syd.Mutation.Driver.Executable (writeExecutableFile)
 import Test.Syd.Mutation.Driver.Mutate (UnknownCoveringSuite (..), overrunAttemptBudgets, runMutationMode, scheduleGroups, writeChildTask)
-import Test.Syd.Mutation.Driver.OptParse (SuiteConfig (..))
+import Test.Syd.Mutation.Driver.OptParse (ChildCapabilities (..), SuiteConfig (..))
 import Test.Syd.Mutation.Manifest (controlOperatorName)
 import Test.Syd.Mutation.Runtime (MutationId (..))
 import Test.Syd.Mutation.TestBaselineMap (TestBaselineMap (..), readTestBaselineMapDirIfExists)
@@ -233,6 +233,7 @@ runMutationModeSpec = do
               manifestDir
               outDir
               Nothing
+              ChildCapabilitiesAsLinked
               Nothing
               ( Map.singleton
                   "suite"
@@ -246,6 +247,140 @@ runMutationModeSpec = do
           canonRecorded <- canonicalizePath recordedDir
           canonResource <- canonicalizePath resourceDir
           canonRecorded `shouldBe` canonResource
+
+  describe "child RTS options" $ do
+    it "starts each mutation child with the requested capabilities and heap cap" $
+      withSystemTempDir "mutate-rts-manifest" $ \manifestDir ->
+        withSystemTempDir "mutate-rts-out" $ \outDir -> do
+          let rtsFile = manifestDir </> [relfile|child-rts.txt|]
+              exeFile = manifestDir </> [relfile|suite-exe|]
+          -- A suite exe that records the RTS block of each command line it is
+          -- started with, and exits 0.
+          writeExecutableFile
+            exeFile
+            ( unlines
+                [ "#!/bin/sh",
+                  "inrts=",
+                  "out=",
+                  "for a in \"$@\"; do",
+                  "  case \"$a\" in",
+                  "    +RTS) inrts=1; out=\"$a\" ;;",
+                  "    -RTS) inrts=; out=\"$out $a\" ;;",
+                  "    *) if [ -n \"$inrts\" ]; then out=\"$out $a\"; fi ;;",
+                  "  esac",
+                  "done",
+                  "echo \"$out\" >> '" ++ fromAbsFile rtsFile ++ "'",
+                  "exit 0"
+                ]
+            )
+          let record =
+                AugmentedMutationRecord
+                  { augmentedMutationRecordId = MutationId ["M", "Op", "1", "1", "2"],
+                    augmentedMutationRecordOperator = "Op",
+                    augmentedMutationRecordOriginal = "+",
+                    augmentedMutationRecordReplacement = "-",
+                    augmentedMutationRecordModule = "M",
+                    augmentedMutationRecordLine = 1,
+                    augmentedMutationRecordEndLine = 1,
+                    augmentedMutationRecordColStart = 1,
+                    augmentedMutationRecordColEnd = 2,
+                    augmentedMutationRecordSourceFile = Nothing,
+                    augmentedMutationRecordSourceLines = [],
+                    augmentedMutationRecordMutatedLines = [],
+                    augmentedMutationRecordContextBefore = [],
+                    augmentedMutationRecordContextAfter = [],
+                    augmentedMutationRecordCoveringTests =
+                      Map.singleton "suite" [TestId (("t", 0) :| [])],
+                    augmentedMutationRecordTimeoutMicros = 30000000,
+                    augmentedMutationRecordBinding = Nothing,
+                    augmentedMutationRecordMitigation = Nothing
+                  }
+          writeAugmentedManifestFile
+            manifestDir
+            (AugmentedManifest [AugmentedMutationGroup [record]])
+          _ <-
+            runMutationMode
+              False
+              False
+              manifestDir
+              outDir
+              (Just "4g")
+              (ChildCapabilities 2)
+              Nothing
+              ( Map.singleton
+                  "suite"
+                  SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
+              )
+          recorded <- readFile (fromAbsFile rtsFile)
+          -- The first start is the driver asking whether the suite accepts the
+          -- capability count at all.
+          lines recorded `shouldBe` ["+RTS -N2 -RTS", "+RTS -N2 -M4g -RTS"]
+
+    it "does not kill a mutation because its suite refuses RTS options" $
+      -- A suite linked with -rtsopts=none exits with a failure when it is
+      -- started with any RTS option, before running a test.
+      withSystemTempDir "mutate-rtsopts-none-manifest" $ \manifestDir ->
+        withSystemTempDir "mutate-rtsopts-none-out" $ \outDir -> do
+          let exeFile = manifestDir </> [relfile|suite-exe|]
+          writeExecutableFile
+            exeFile
+            ( unlines
+                [ "#!/bin/sh",
+                  "for a in \"$@\"; do",
+                  "  if [ \"$a\" = +RTS ]; then",
+                  "    echo 'suite-exe: RTS options are disabled. Link with -rtsopts to enable them.' >&2",
+                  "    exit 1",
+                  "  fi",
+                  "done",
+                  "exit 0"
+                ]
+            )
+          let record =
+                AugmentedMutationRecord
+                  { augmentedMutationRecordId = MutationId ["M", "Op", "1", "1", "2"],
+                    augmentedMutationRecordOperator = "Op",
+                    augmentedMutationRecordOriginal = "+",
+                    augmentedMutationRecordReplacement = "-",
+                    augmentedMutationRecordModule = "M",
+                    augmentedMutationRecordLine = 1,
+                    augmentedMutationRecordEndLine = 1,
+                    augmentedMutationRecordColStart = 1,
+                    augmentedMutationRecordColEnd = 2,
+                    augmentedMutationRecordSourceFile = Nothing,
+                    augmentedMutationRecordSourceLines = [],
+                    augmentedMutationRecordMutatedLines = [],
+                    augmentedMutationRecordContextBefore = [],
+                    augmentedMutationRecordContextAfter = [],
+                    augmentedMutationRecordCoveringTests =
+                      Map.singleton "suite" [TestId (("t", 0) :| [])],
+                    augmentedMutationRecordTimeoutMicros = 30000000,
+                    augmentedMutationRecordBinding = Nothing,
+                    augmentedMutationRecordMitigation = Nothing
+                  }
+          writeAugmentedManifestFile
+            manifestDir
+            (AugmentedManifest [AugmentedMutationGroup [record]])
+          report <-
+            runMutationMode
+              False
+              False
+              manifestDir
+              outDir
+              Nothing
+              (ChildCapabilities 2)
+              Nothing
+              ( Map.singleton
+                  "suite"
+                  SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
+              )
+          mutationRunReportMutations report
+            `shouldBe` MutationTally
+              { mutationTallyKilled = 0,
+                mutationTallySurvived = 1,
+                mutationTallyTimedOut = 0,
+                mutationTallyUncovered = 0,
+                mutationTallySkipped = 0
+              }
 
   it "throws UnknownCoveringSuite when the manifest references a suite not in suiteExes" $
     withSystemTempDir "mutate-spec" $ \dir -> do
@@ -275,7 +410,7 @@ runMutationModeSpec = do
         (AugmentedManifest [AugmentedMutationGroup [record]])
       result <-
         Exception.try $
-          runMutationMode False False dir dir Nothing Nothing Map.empty
+          runMutationMode False False dir dir Nothing ChildCapabilitiesAsLinked Nothing Map.empty
       case result of
         Left (UnknownCoveringSuite name _) -> name `shouldBe` "absent-suite"
         Right _ -> expectationFailure "expected UnknownCoveringSuite to be thrown"
@@ -320,6 +455,7 @@ runMutationModeSpec = do
             manifestDir
             outDir
             Nothing
+            ChildCapabilitiesAsLinked
             Nothing
             ( Map.singleton
                 "suite"
@@ -371,6 +507,7 @@ runMutationModeSpec = do
             manifestDir
             outDir
             Nothing
+            ChildCapabilitiesAsLinked
             Nothing
             ( Map.singleton
                 "suite"
@@ -424,6 +561,7 @@ runMutationModeSpec = do
             manifestDir
             outDir
             Nothing
+            ChildCapabilitiesAsLinked
             Nothing
             ( Map.singleton
                 "suite"
@@ -482,6 +620,7 @@ runMutationModeSpec = do
             manifestDir
             outDir
             Nothing
+            ChildCapabilitiesAsLinked
             Nothing
             ( Map.singleton
                 "suite"
@@ -550,6 +689,7 @@ runMutationModeSpec = do
             manifestDir
             outDir
             Nothing
+            ChildCapabilitiesAsLinked
             Nothing
             ( Map.singleton
                 "suite"
@@ -600,6 +740,7 @@ runMutationModeSpec = do
             manifestDir
             outDir
             Nothing
+            ChildCapabilitiesAsLinked
             Nothing
             ( Map.singleton
                 "suite"
@@ -658,6 +799,7 @@ runMutationModeSpec = do
             manifestDir
             outDir
             Nothing
+            ChildCapabilitiesAsLinked
             Nothing
             ( Map.singleton
                 "suite"
@@ -705,6 +847,7 @@ runMutationModeSpec = do
             manifestDir
             outDir
             Nothing
+            ChildCapabilitiesAsLinked
             Nothing
             ( Map.singleton
                 "suite"

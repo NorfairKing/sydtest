@@ -53,7 +53,9 @@ import Test.Syd.Mutation.AugmentedManifest
     readAugmentedManifestFileIfExists,
     writeAugmentedManifestFile,
   )
+import Test.Syd.Mutation.Driver.ChildRts (acceptedChildCapabilitiesRtsFlags, withChildRtsFlags)
 import Test.Syd.Mutation.Driver.Mutate (startProcessAndWait)
+import Test.Syd.Mutation.Driver.OptParse (ChildCapabilities)
 import Test.Syd.Mutation.Manifest
   ( MutationGroup (..),
     MutationKeyCollision (..),
@@ -105,12 +107,14 @@ runCoverageMode ::
   Maybe Word ->
   -- | Retry budget for a failing coverage child.
   Word ->
+  -- | How many capabilities each coverage child starts with.
+  ChildCapabilities ->
   -- | Name of this suite (used as the covering-tests key).
   Text ->
   -- | Path to the suite executable to invoke as a coverage child.
   Path Abs File ->
   IO ()
-runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteName childExe = do
+runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry childCapabilities suiteName childExe = do
   -- LineBuffering on stderr so our writes hit the fd at line boundaries,
   -- not when the buffer happens to fill. Coverage children inherit this
   -- fd and write to it directly (bypassing our Handle's MVar lock); if
@@ -140,7 +144,8 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
               { mutationKeyCollisionFirst = site,
                 mutationKeyCollisionSecond = childStartupMutationId
               }
-      leafIds <- listSuiteTestIds childExe
+      rtsFlags <- acceptedChildCapabilitiesRtsFlags childCapabilities suiteName Nothing childExe
+      leafIds <- listSuiteTestIds rtsFlags childExe
       let total = length leafIds
       if total == 0
         then do
@@ -159,13 +164,13 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
           childResults <-
             Exception.handle (\CoverageFailFast -> hFlush stderr >> exitWith (ExitFailure 1)) $
               mapConcurrently
-                (runCoverageChild sem total)
+                (runCoverageChild rtsFlags sem total)
                 (zip [1 :: Int ..] leafIds)
           let (coverageMaps, baselineMaps) = unzip childResults
               TestCoverageMap coverageMap = mconcat coverageMaps
               TestBaselineMap baselineMap = mconcat baselineMaps
               mutationCoverage = invertCoverageMap (Map.map (keysToIds keyIndex) coverageMap)
-          startupMicros <- measureChildStartupMicros childStartupLimitMicros suiteName childExe
+          startupMicros <- measureChildStartupMicros childStartupLimitMicros rtsFlags suiteName childExe
           let newAugmented = buildAugmentedManifest startupMicros mutationCoverage baselineMap allRecords
           existing <- readAugmentedManifestFileIfExists augDir
           let augmented = case existing of
@@ -182,7 +187,7 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
       existing <- readTestBaselineMapDirIfExists augDir
       writeTestBaselineMapDir augDir (fromMaybe mempty existing <> newBaseline)
 
-    runCoverageChild sem total (i, tid) =
+    runCoverageChild rtsFlags sem total (i, tid) =
       bracket_ (waitQSem sem) (signalQSem sem) $ do
         emitCoverageEvent $
           CoverageProgressTest
@@ -192,7 +197,7 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
                 coverageProgressTestId = tid,
                 coverageProgressTestPhase = CoverageProgressStarting
               }
-        result <- runCoverageChildAttempt tid coverageRetry
+        result <- runCoverageChildAttempt rtsFlags tid coverageRetry
         let TestCoverageMap m = fst result
             covered = fromMaybe Set.empty (Map.lookup tid m)
         emitCoverageEvent $
@@ -205,8 +210,8 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
               }
         pure result
 
-    runCoverageChildAttempt tid retriesLeft = do
-      result <- retryingIO retriesLeft (logCoverageRetry tid) (runOneCoverageChild tid)
+    runCoverageChildAttempt rtsFlags tid retriesLeft = do
+      result <- retryingIO retriesLeft (logCoverageRetry tid) (runOneCoverageChild rtsFlags tid)
       case result of
         Right v -> pure v
         Left reason ->
@@ -223,7 +228,7 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
     -- Exit code 2 is reserved by the coverage child to mean "the test
     -- itself failed under fail-fast" — that is not a transient failure,
     -- so we throw 'CoverageFailFast' to abort the run without retrying.
-    runOneCoverageChild tid =
+    runOneCoverageChild rtsFlags tid =
       withSystemTempDir "coverage-child" $ \tmpDir -> do
         let outputFile = fromAbsFile (tmpDir </> [relfile|coverage.json|])
             baselineFile = fromAbsFile (tmpDir </> [relfile|baseline.json|])
@@ -242,7 +247,7 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry suiteNam
                 "--mutation-suite-name",
                 T.unpack suiteName
               ]
-            childProc = proc (fromAbsFile childExe) args
+            childProc = proc (fromAbsFile childExe) (withChildRtsFlags rtsFlags args)
         ec <- runProcess childProc
         case ec of
           ExitFailure 2 | failFast -> do
@@ -356,10 +361,12 @@ mutationBudgetMicros policy startupMicros coveringBaselineSum =
 measureChildStartupMicros ::
   -- | How long one run may take.
   Word ->
+  -- | The capability flags the suite's children start with.
+  [String] ->
   Text ->
   Path Abs File ->
   IO Word
-measureChildStartupMicros limitMicros suiteName childExe =
+measureChildStartupMicros limitMicros rtsFlags suiteName childExe =
   withSystemTempDir "child-startup" $ \tmpDir -> do
     let taskDir = tmpDir </> [reldir|augmented|]
     writeAugmentedManifestFile taskDir (AugmentedManifest [AugmentedMutationGroup [childStartupTask suiteName]])
@@ -371,7 +378,7 @@ measureChildStartupMicros limitMicros suiteName childExe =
             "--mutation-suite-name",
             T.unpack suiteName
           ]
-    let childProc = setStdout nullStream $ setStderr nullStream $ proc (fromAbsFile childExe) args
+    let childProc = setStdout nullStream $ setStderr nullStream $ proc (fromAbsFile childExe) (withChildRtsFlags rtsFlags args)
     let measureOnce :: IO (Maybe Word)
         measureOnce = do
           startTime <- getMonotonicTimeNSec
@@ -525,9 +532,9 @@ emitCoverageEvent ev =
 -- | Ask the suite executable to print its leaf test IDs (one per line)
 -- and parse the result.  The driver uses the @--mutation-coverage-list@
 -- flag for this.
-listSuiteTestIds :: Path Abs File -> IO [TestId]
-listSuiteTestIds childExe = do
-  let childProc = proc (fromAbsFile childExe) ["--mutation-coverage-list"]
+listSuiteTestIds :: [String] -> Path Abs File -> IO [TestId]
+listSuiteTestIds rtsFlags childExe = do
+  let childProc = proc (fromAbsFile childExe) (withChildRtsFlags rtsFlags ["--mutation-coverage-list"])
   output <- readProcessStdout_ childProc
   let stripBOM t = case T.uncons t of
         Just ('\xFEFF', rest) -> rest

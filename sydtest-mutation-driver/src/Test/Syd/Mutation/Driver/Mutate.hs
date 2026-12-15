@@ -63,7 +63,8 @@ import Test.Syd.Mutation.AugmentedManifest
     writeAugmentedManifestFile,
     writeMutationRunReport,
   )
-import Test.Syd.Mutation.Driver.OptParse (SuiteConfig (..))
+import Test.Syd.Mutation.Driver.ChildRts (acceptedChildCapabilitiesRtsFlags, withChildRtsFlags)
+import Test.Syd.Mutation.Driver.OptParse (ChildCapabilities, SuiteConfig (..))
 import Test.Syd.Mutation.Manifest (isControlOperator)
 import Test.Syd.Mutation.Runtime (renderMutationId)
 import Test.Syd.Mutation.TestBaselineMap
@@ -216,6 +217,8 @@ runMutationMode ::
   Path Abs Dir ->
   -- | Optional RTS heap cap to apply to each mutation child.
   Maybe String ->
+  -- | How many capabilities each mutation child starts with.
+  ChildCapabilities ->
   -- | Maximum number of mutation children to run concurrently.  'Nothing'
   -- uses 'getNumCapabilities'.  Capping this matters for suites that spin up
   -- a resource per test (e.g. a tmp-postgres): at full core-count
@@ -232,7 +235,7 @@ runMutationMode ::
   -- forest the child sees, producing false survivors.
   Map.Map Text SuiteConfig ->
   IO MutationRunReport
-runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteConfigs = do
+runMutationMode failFast debug augDir outDir childMemLimit childCapabilities mutationJobs suiteConfigs = do
   -- LineBuffering on stderr, as the coverage phase does, so each progress
   -- line reaches the fd when it ends rather than when the buffer happens to
   -- fill.  Under a block buffer a line is cut wherever the flush lands, and
@@ -263,6 +266,12 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
           }
   -- Read once here rather than once per child; see 'writeChildTask'.
   baselines <- readTestBaselineMapDirIfExists augDir
+  capabilityFlagsBySuite <-
+    Map.traverseWithKey
+      ( \suiteName SuiteConfig {suiteConfigExe, suiteConfigResourceDir} ->
+          acceptedChildCapabilitiesRtsFlags childCapabilities suiteName suiteConfigResourceDir suiteConfigExe
+      )
+      (Map.intersection suiteConfigs (Map.filter (not . null) referenced))
   n <- case mutationJobs of
     Just j | j > 0 -> pure (fromIntegral j)
     _ -> getNumCapabilities
@@ -276,7 +285,7 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
   let runGroup' (gix, AugmentedMutationGroup recs) =
         runOneGroup
           failFast
-          (runOne baselines startedVar totalMutations sem)
+          (runOne baselines capabilityFlagsBySuite startedVar totalMutations sem)
           ( \r ->
               atomically $
                 modifyTVar' groupResultsVar (Map.insertWith (++) gix [r])
@@ -346,7 +355,7 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
   -- when fail-fast trips.
   pure jsonReport
   where
-    runOne baselines startedVar totalMutations sem record =
+    runOne baselines capabilityFlagsBySuite startedVar totalMutations sem record =
       bracket_ (waitQSem sem) (signalQSem sem) $ do
         let mid = augmentedMutationRecordId record
         emitMutationProgress startedVar debug totalMutations record
@@ -364,6 +373,7 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
             outcomes <-
               runSuitesRetryingOverruns
                 baselines
+                capabilityFlagsBySuite
                 record
                 mid
                 suiteNames
@@ -393,11 +403,11 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
     -- because the run this belongs to costs the better part of an hour.
     --
     -- [ref:TimeoutIsAKill]
-    runSuitesRetryingOverruns baselines record mid suiteNames (budget :| laterBudgets) = do
-      outcomes <- mapM (runOneSuite baselines record mid budget) suiteNames
+    runSuitesRetryingOverruns baselines capabilityFlagsBySuite record mid suiteNames (budget :| laterBudgets) = do
+      outcomes <- mapM (runOneSuite baselines capabilityFlagsBySuite record mid budget) suiteNames
       case (classifyOutcomes record outcomes, NE.nonEmpty laterBudgets) of
         (MutationTimedOut _, Just laterBudgets') ->
-          runSuitesRetryingOverruns baselines record mid suiteNames laterBudgets'
+          runSuitesRetryingOverruns baselines capabilityFlagsBySuite record mid suiteNames laterBudgets'
         _ -> pure outcomes
 
     -- Map a control mutation's raw classification onto the control-specific
@@ -444,7 +454,7 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
     killingSuiteLog outcomes =
       listToMaybe [rf | SuiteKilled (Just rf) <- NE.toList outcomes]
 
-    runOneSuite baselines record mid budgetMicros suiteName = do
+    runOneSuite baselines capabilityFlagsBySuite record mid budgetMicros suiteName = do
       (exe, mResourceDir) <- case Map.lookup suiteName suiteConfigs of
         Just SuiteConfig {suiteConfigExe, suiteConfigResourceDir} ->
           pure (fromAbsFile suiteConfigExe, suiteConfigResourceDir)
@@ -460,9 +470,9 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
               { unknownCoveringSuiteName = suiteName,
                 unknownCoveringSuiteDeclared = Map.keys suiteConfigs
               }
-      let rtsArgs = case childMemLimit of
-            Nothing -> []
-            Just limit -> ["+RTS", "-M" ++ limit, "-RTS"]
+      let rtsFlags =
+            Map.findWithDefault [] suiteName capabilityFlagsBySuite
+              ++ maybe [] (\limit -> ["-M" ++ limit]) childMemLimit
           suiteNameStr = T.unpack suiteName
       -- Only the run of the child is classified: an exception from preparing
       -- its directory says nothing about whether a test noticed the mutation.
@@ -471,14 +481,15 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
         let childAugDir = tmpDir </> [reldir|augmented|]
         writeChildTask baselines record suiteName childAugDir
         let args =
-              [ "--mutation-one",
-                renderMutationId mid,
-                "--mutation-augmented-manifest-dir",
-                fromAbsDir childAugDir,
-                "--mutation-suite-name",
-                suiteNameStr
-              ]
-                ++ rtsArgs
+              withChildRtsFlags
+                rtsFlags
+                [ "--mutation-one",
+                  renderMutationId mid,
+                  "--mutation-augmented-manifest-dir",
+                  fromAbsDir childAugDir,
+                  "--mutation-suite-name",
+                  suiteNameStr
+                ]
         classifySyncExceptionAsKilled $ do
           (outcomeRaw, elapsedMicros) <-
             withFile (fromAbsFile logPath) WriteMode $ \logHandle -> do

@@ -10,7 +10,7 @@ mkDerivation {
   src = ./.;
   libraryHaskellDepends = [
     base genvalidity genvalidity-containers genvalidity-path
-    genvalidity-text path sydtest-mutation-driver unix
+    genvalidity-text path QuickCheck sydtest-mutation-driver unix
   ];
   testHaskellDepends = [
     base bytestring Cabal containers genvalidity-sydtest path path-io

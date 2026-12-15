@@ -17,6 +17,39 @@ spec = do
   describe "SuitePkgSpec" $
     genValidSpec @SuitePkgSpec
 
+  describe "ChildCapabilities" $
+    genValidSpec @ChildCapabilities
+
+  describe "parseChildCapabilities" $ do
+    it "parses 'linked'" $
+      parseChildCapabilities "linked" `shouldBe` Right ChildCapabilitiesAsLinked
+    it "parses a number" $
+      parseChildCapabilities "2" `shouldBe` Right (ChildCapabilities 2)
+    it "rejects a single capability, whose warning sydtest prints among the test ids" $
+      parseChildCapabilities "1"
+        `shouldSatisfy` (\case Left _ -> True; Right _ -> False)
+    it "parses every valid value as it is written on the command line" $
+      forAllValid $ \childCapabilities ->
+        let written = case childCapabilities of
+              ChildCapabilitiesAsLinked -> "linked"
+              ChildCapabilities n -> show n
+         in parseChildCapabilities written `shouldBe` Right childCapabilities
+    it "rejects zero" $
+      parseChildCapabilities "0"
+        `shouldSatisfy` (\case Left _ -> True; Right _ -> False)
+    it "rejects a negative number" $
+      parseChildCapabilities "-1"
+        `shouldSatisfy` (\case Left _ -> True; Right _ -> False)
+    it "rejects a count that does not fit in a Word instead of wrapping it" $
+      parseChildCapabilities "18446744073709551617"
+        `shouldSatisfy` (\case Left _ -> True; Right _ -> False)
+    it "rejects the empty string" $
+      parseChildCapabilities ""
+        `shouldSatisfy` (\case Left _ -> True; Right _ -> False)
+    it "rejects anything else" $
+      parseChildCapabilities "all"
+        `shouldSatisfy` (\case Left _ -> True; Right _ -> False)
+
   describe "MutationDriverSettings" $
     genValidSpec @MutationDriverSettings
 

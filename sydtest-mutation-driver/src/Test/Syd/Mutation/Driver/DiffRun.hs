@@ -127,6 +127,7 @@ runDiff DiffSettings {..} = do
         augDir
         diffSettingOutDir
         diffSettingChildMemLimit
+        diffSettingChildCapabilities
         diffSettingMutationJobs
         suites
 

@@ -18,6 +18,10 @@ module Test.Syd.Mutation.Driver.OptParse
     SuitePkgSpec (..),
     parseSuitePkgSpec,
     MutationDriverSettings (..),
+    ChildCapabilities (..),
+    parseChildCapabilities,
+    minimumChildCapabilities,
+    defaultChildCapabilities,
     defaultCoverageRetry,
     defaultFailFast,
 
@@ -31,10 +35,12 @@ module Test.Syd.Mutation.Driver.OptParse
   )
 where
 
+import Data.Char (isDigit)
 import GHC.Generics (Generic)
 import OptEnvConf
 import Path
 import Paths_sydtest_mutation_driver (version)
+import Text.Read (readMaybe)
 
 -- | Configuration for one sydtest test suite executable that the driver
 -- spawns as a coverage child and as a mutation child.  The driver builds
@@ -101,6 +107,57 @@ parseSuitePkgSpec s = case splitOnEq s of
       (a, []) -> [a]
       (a, _ : rest) -> a : splitOnEq rest
 
+-- | How many capabilities the RTS of each coverage and mutation child starts
+-- with.
+--
+-- A child runs its tests one at a time, but a suite linked with
+-- @-with-rtsopts=-N@ starts one capability per core regardless, and on a
+-- machine with many cores that start-up costs more than many tests do.
+data ChildCapabilities
+  = -- | Leave the count to the RTS options the suite was linked with.
+    ChildCapabilitiesAsLinked
+  | -- | Start the child with this many capabilities, at least
+    -- 'minimumChildCapabilities'.
+    ChildCapabilities !Word
+  deriving (Show, Eq, Generic)
+
+-- | The fewest capabilities a child can be started with.
+--
+-- Not one, although starting one costs the same as starting two.
+-- With a single capability, sydtest's settings parser prints a warning that
+-- the suite cannot run its tests in parallel to standard output, before it
+-- knows it is a child that runs them one at a time anyway.
+-- The driver reads a suite's test ids from standard output, so the coverage
+-- phase would take the warning's lines for tests.
+--
+-- A second capability also keeps a test going while one of its threads holds
+-- the other, as a thread in a blocking @unsafe@ foreign call does.
+minimumChildCapabilities :: Word
+minimumChildCapabilities = 2
+
+-- | Parse @linked@ or a number of capabilities, at least
+-- 'minimumChildCapabilities'.
+parseChildCapabilities :: String -> Either String ChildCapabilities
+parseChildCapabilities = \case
+  "linked" -> Right ChildCapabilitiesAsLinked
+  s
+    | not (null s) && all isDigit s,
+      Just n <- readMaybe s :: Maybe Integer,
+      n >= toInteger minimumChildCapabilities && n <= toInteger (maxBound :: Word) ->
+        Right (ChildCapabilities (fromInteger n))
+    | otherwise ->
+        Left
+          ( unwords
+              [ "expected 'linked' or a number of capabilities of at least",
+                show minimumChildCapabilities ++ ",",
+                "got:",
+                show s
+              ]
+          )
+
+defaultChildCapabilities :: ChildCapabilities
+defaultChildCapabilities = ChildCapabilities minimumChildCapabilities
+
 -- | The fully resolved settings for one driver run.  Produced directly
 -- from CLI flags; the @--suite-pkg@ specs are expanded into the suite
 -- map at run time, not at parse time, so the parser does not touch the
@@ -119,6 +176,7 @@ data MutationDriverSettings = MutationDriverSettings
     -- At least one is required.
     mutationDriverSettingCoverageDirs :: ![Path Abs Dir],
     mutationDriverSettingChildMemLimit :: !(Maybe String),
+    mutationDriverSettingChildCapabilities :: !ChildCapabilities,
     -- | Max mutation children to run concurrently ('Nothing' =
     -- 'getNumCapabilities').
     mutationDriverSettingMutationJobs :: !(Maybe Word),
@@ -140,6 +198,7 @@ data CoverageSettings = CoverageSettings
     coverageSettingSuitePkgs :: ![SuitePkgSpec],
     coverageSettingCoverageJobs :: !(Maybe Word),
     coverageSettingCoverageRetry :: !Word,
+    coverageSettingChildCapabilities :: !ChildCapabilities,
     coverageSettingAugmentedManifestDir :: !(Path Abs Dir),
     coverageSettingFailFast :: !Bool
   }
@@ -179,6 +238,7 @@ data DiffSettings = DiffSettings
     diffSettingCoverageDirs :: ![Path Abs Dir],
     -- | RTS heap cap for each mutation child.
     diffSettingChildMemLimit :: !(Maybe String),
+    diffSettingChildCapabilities :: !ChildCapabilities,
     -- | Max mutation children to run concurrently ('Nothing' =
     -- 'getNumCapabilities').
     diffSettingMutationJobs :: !(Maybe Word),
@@ -234,6 +294,7 @@ mutationDriverSettingsParser = do
           long "child-mem-limit",
           metavar "LIMIT"
         ]
+  mutationDriverSettingChildCapabilities <- childCapabilitiesParser
   mutationDriverSettingMutationJobs <- mutationJobsParser
   mutationDriverSettingAugmentedManifestDir <-
     directoryPathSetting
@@ -296,6 +357,7 @@ coverageSettingsParser = do
         metavar "INT",
         value defaultCoverageRetry
       ]
+  coverageSettingChildCapabilities <- childCapabilitiesParser
   coverageSettingAugmentedManifestDir <-
     directoryPathSetting
       [ help "Directory to write manifest-augmented.json into (required)",
@@ -340,6 +402,7 @@ diffSettingsParser = do
           long "child-mem-limit",
           metavar "LIMIT"
         ]
+  diffSettingChildCapabilities <- childCapabilitiesParser
   diffSettingMutationJobs <- mutationJobsParser
   diffSettingOutDir <-
     directoryPathSetting
@@ -355,6 +418,23 @@ diffSettingsParser = do
       ]
   diffSettingDebug <- debugSwitch
   pure DiffSettings {..}
+
+-- | The @--child-capabilities@ option, shared by the @coverage@, @run@ and
+-- @diff@ subcommands.
+--
+-- The mutation phase derives each mutation's time budget from what its
+-- covering tests cost in the coverage phase, so both phases are meant to get
+-- the same value.
+childCapabilitiesParser :: Parser ChildCapabilities
+childCapabilitiesParser =
+  setting
+    [ help "How many capabilities each test-suite child's RTS starts with (at least 2), or 'linked' to keep the RTS options the suite was linked with. Give the coverage and mutation phases the same value.",
+      reader $ eitherReader parseChildCapabilities,
+      option,
+      long "child-capabilities",
+      metavar "INT|linked",
+      value defaultChildCapabilities
+    ]
 
 -- | The @--mutation-jobs@ option, shared by the @run@ and @diff@
 -- subcommands: cap how many mutation children run concurrently.  Absent =

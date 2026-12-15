@@ -81,6 +81,12 @@
 #       suites flake on contended resources (e.g. tmp-postgres' port binding)
 #       so the whole coverage phase doesn't get lost to a transient failure.
 #       'null' leaves the harness default in place.
+# - childCapabilities: how many capabilities the RTS of each coverage and
+#       mutation child starts with, or "linked" to keep the RTS options the
+#       suite was linked with. The coverage, mutation and diff runs all get
+#       the same value, because the mutation phase's per-mutation time
+#       budgets come from the coverage phase's timings. 'null' leaves the
+#       driver's default in place.
 #
 # The mutation driver runs out-of-tree in this build's checkPhase. Test
 # resource directories are point-of-reference for each suite — the driver
@@ -117,6 +123,7 @@
   # mutation phase. Defaults to 'coverageJobs' (the same contention cap).
 , mutationJobs ? coverageJobs
 , coverageRetry ? null
+, childCapabilities ? null
   # Whether to enable fail-fast in the harness run. Defaults to false because
   # e2e checks want the full report (driven by assertMutationScore), and
   # fail-fast aborts the run on the first surviving/uncovered mutation which
@@ -431,6 +438,9 @@ let
   coverageRetryFlag =
     pkgs.lib.optionalString (coverageRetry != null)
       "--coverage-retry=${toString coverageRetry}";
+  childCapabilitiesFlag =
+    pkgs.lib.optionalString (childCapabilities != null)
+      "--child-capabilities=${toString childCapabilities}";
   failFastFlag = if failFast then "--fail-fast" else "--no-fail-fast";
 
   # The coverage cache, split into one derivation per test-package plus a
@@ -488,6 +498,7 @@ let
           ${failFastFlag} \
           ${coverageJobsFlag} \
           ${coverageRetryFlag} \
+          ${childCapabilitiesFlag} \
           --mutation-augmented-manifest-dir="$out/augmented"
 
         mkdir -p "$out/test-locations"
@@ -596,6 +607,7 @@ let
           --child-mem-limit=${testProcessMemLimit} \
           ${failFastFlag} \
           ${mutationJobsFlag} \
+          ${childCapabilitiesFlag} \
           --mutation-augmented-manifest-dir=augmented \
           --out-dir="$out"
 
@@ -665,6 +677,7 @@ let
         ${coverageDirFlags} \
         --child-mem-limit=${testProcessMemLimit} \
         ${mutationJobsFlag} \
+        ${childCapabilitiesFlag} \
         "''${out_dir_args[@]}" \
         "$@"
     '';

@@ -1,9 +1,16 @@
 # Changelog
 
-## [0.4.5.0] - 2026-12-14
+## [0.4.5.0] - 2026-12-15
+
+### Added
+
+* `--child-capabilities` on `coverage`, `run` and `diff`: how many
+  capabilities each child starts with (at least 2), or `linked`.
 
 ### Changed
 
+* Coverage and mutation children start with `+RTS -N2` by default, which
+  starts them faster on machines with many cores.
 * A mutation's budget is now the time a child of its suite takes to start,
   measured by the coverage phase, plus ten times the sum of its covering
   tests' baselines, at least 5 seconds.

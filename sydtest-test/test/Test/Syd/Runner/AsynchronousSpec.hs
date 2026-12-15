@@ -5,13 +5,17 @@
 
 module Test.Syd.Runner.AsynchronousSpec (spec) where
 
+import Control.Concurrent (forkIO, threadDelay)
+import Control.Concurrent.MVar (newEmptyMVar, putMVar)
 import Control.Exception
+import Control.Monad (forM)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
 import GHC.Stack (emptyCallStack)
 import System.Timeout (timeout)
 import Test.Syd
 import Test.Syd.OptParse
+import Test.Syd.Runner.Asynchronous (Abort (..), awaitTestResult)
 
 -- | Some of these tear a whole nested runner down mid-flight, which cancels
 -- its worker, printer and scheduler threads.
@@ -19,6 +23,21 @@ import Test.Syd.OptParse
 -- load, so keep it to itself.
 spec :: Spec
 spec = sequential $ describe "the asynchronous runner" $ do
+  -- A test that fails fast puts its result and then stops the suite, so the
+  -- two arrive one right after the other while the result is waited for.
+  -- Which of them is seen first is a race, so this runs it a number of times.
+  it "keeps a result that arrived together with a fail-fast stop" $ do
+    results <-
+      forM [1 .. 200 :: Int] $ \i -> do
+        abortVar <- newEmptyMVar
+        resultVar <- newEmptyMVar
+        _ <- forkIO $ do
+          threadDelay 100
+          putMVar resultVar i
+          putMVar abortVar AbortFailFast
+        awaitTestResult abortVar resultVar
+    results `shouldBe` map Just [1 .. 200]
+
   -- The 'IsTest' instances in sydtest turn whatever a test throws into a result,
   -- except the exceptions that stop the suite.
   -- These forests are built by hand, to see what the runner does with an

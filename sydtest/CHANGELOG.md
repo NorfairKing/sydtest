@@ -9,6 +9,8 @@
   up the others.
   The new `--mutation-concurrent-tests` flag bounds how many run at once.
   Use it with `sydtest-mutation-driver >= 0.5.0.0`.
+  Inside a `parallelWith` group the child still runs one test at a time,
+  because racing there could deadlock on the group's slots.
 
 ### Fixed
 

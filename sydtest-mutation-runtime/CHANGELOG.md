@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0.1] - 2026-12-15
+
+### Changed
+
+* `ifMutation` is cheaper to evaluate, both while collecting coverage and
+  while a mutation is active.
+  It reads one `IORef` instead of two, allocates no thunk for its result, and
+  uses `unsafeDupablePerformIO` instead of `unsafePerformIO`.
+
 ## [0.3.0.0] - 2026-12-12
 
 ### Changed

@@ -1,7 +1,9 @@
+{-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 
 module Test.Syd.MutationIdSpec (spec) where
 
+import Control.Concurrent.Async (forConcurrently_)
 import Control.Exception (bracket_, evaluate)
 import qualified Data.Set as Set
 import Test.Syd
@@ -47,8 +49,22 @@ spec = do
             atOther <- evaluate (ifMutation (mutationKey other) "mutated" "original")
             (atActive, atOther) `shouldBe` ("mutated", "original")
 
-    describe "collectCoverage" $
+    describe "collectCoverage" $ do
       it "returns the keys of exactly the sites that were evaluated" $
         forAllValid $ \keys -> do
           (_, covered) <- collectCoverage $ mapM_ (\k -> evaluate (ifMutation k () ())) keys
           covered `shouldBe` Set.fromList keys
+
+      it "returns the keys of exactly the sites that were evaluated when many threads evaluate the same sites at once" $
+        forAllValid $ \keys -> do
+          let sites = map (\k -> ifMutation k () ()) keys
+          (_, covered) <- collectCoverage $ forConcurrently_ [1 .. 8 :: Int] $ \_ -> mapM_ evaluate sites
+          covered `shouldBe` Set.fromList keys
+
+      it "records only the sites evaluated while no mutation is active" $
+        forAllValid $ \(active, during :: [MutationKey], afterwards) -> do
+          (_, covered) <- collectCoverage $ do
+            bracket_ (setActiveMutation (Just active)) (setActiveMutation Nothing) $
+              mapM_ (\k -> evaluate (ifMutation k () ())) during
+            mapM_ (\k -> evaluate (ifMutation k () ())) afterwards
+          covered `shouldBe` Set.fromList afterwards

@@ -1,4 +1,5 @@
 {-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Test.Syd.Mutation.Runtime
@@ -20,7 +21,8 @@ import Data.Bits (xor)
 import Data.Char (ord)
 import Data.GenValidity
 import Data.GenValidity.Text ()
-import Data.IORef
+import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
+import Data.IntSet (IntSet)
 import qualified Data.IntSet as IntSet
 import Data.List (intercalate)
 import qualified Data.List as List
@@ -30,7 +32,7 @@ import qualified Data.Text as T
 import Data.Word (Word64)
 import GHC.Generics (Generic)
 import System.Environment (lookupEnv)
-import System.IO.Unsafe (unsafePerformIO)
+import System.IO.Unsafe (unsafeDupablePerformIO, unsafePerformIO)
 import Test.QuickCheck (listOf1, suchThat)
 
 -- | Identifies a single mutation site. The format of the strings is chosen by
@@ -110,15 +112,41 @@ mutationKey mid_ =
       step h c = (h `xor` fromIntegral (ord c)) * prime
    in MutationKey (fromIntegral (List.foldl' step offsetBasis (renderMutationId mid_)))
 
--- | The key of the active mutation, if any.
+-- | What an evaluation of an instrumented site has to do.
 --
--- Initialised from the MUTATION_ACTIVE environment variable at process start;
--- the runner may also call 'setActiveMutation' directly.
-{-# NOINLINE activeMutationKey #-}
-activeMutationKey :: IORef (Maybe MutationKey)
-activeMutationKey = unsafePerformIO $ do
+-- The active mutation and the coverage being collected are kept in this one
+-- value so that an evaluation reads one 'IORef' to find out.
+-- An active mutation takes precedence over coverage collection, which
+-- resumes when the mutation is deactivated.
+data Mode
+  = ModeIdle
+  | ModeMutating !Int !(Maybe (IORef IntSet))
+  | ModeCovering !(IORef IntSet)
+
+mkMode :: Maybe MutationKey -> Maybe (IORef IntSet) -> Mode
+mkMode active coverage = case active of
+  Just (MutationKey key) -> ModeMutating key coverage
+  Nothing -> maybe ModeIdle ModeCovering coverage
+
+modeActive :: Mode -> Maybe MutationKey
+modeActive = \case
+  ModeIdle -> Nothing
+  ModeMutating key _ -> Just (MutationKey key)
+  ModeCovering _ -> Nothing
+
+modeCoverage :: Mode -> Maybe (IORef IntSet)
+modeCoverage = \case
+  ModeIdle -> Nothing
+  ModeMutating _ coverage -> coverage
+  ModeCovering coverage -> Just coverage
+
+-- | Initialised from the MUTATION_ACTIVE environment variable at process
+-- start; the runner may also call 'setActiveMutation' directly.
+{-# NOINLINE modeRef #-}
+modeRef :: IORef Mode
+modeRef = unsafePerformIO $ do
   env <- lookupEnv "MUTATION_ACTIVE"
-  newIORef (mutationKey <$> (parseMutationId =<< env))
+  newIORef (mkMode (mutationKey <$> (parseMutationId =<< env)) Nothing)
 
 -- | Parse a mutation id from the MUTATION_ACTIVE env var format (slash-separated).
 --
@@ -142,7 +170,9 @@ renderMutationId (MutationId parts) = intercalate "/" parts
 
 -- | Set the active mutation. Call this from the runner before each test run.
 setActiveMutation :: Maybe MutationId -> IO ()
-setActiveMutation = writeIORef activeMutationKey . fmap mutationKey
+setActiveMutation mid_ =
+  atomicModifyIORef' modeRef $ \mode ->
+    (mkMode (mutationKey <$> mid_) (modeCoverage mode), ())
 
 -- | Emitted at every mutation site by the plugin.
 --
@@ -151,49 +181,53 @@ setActiveMutation = writeIORef activeMutationKey . fmap mutationKey
 -- When no mutation is active but coverage is being collected, records the
 -- site as covered.
 --
--- 'NOINLINE' prevents GHC from floating the 'readIORef' on 'coverageSlot' out
--- of the call site or CSE-ing it across calls.  Each 'ifMutation' call must
--- read 'coverageSlot' afresh so that 'collectCoverage' can install and
--- uninstall the slot between tests in the coverage phase.  The active
--- mutation is constant within a process (mutations run in separate
--- processes), but the coverage slot is not.
+-- 'NOINLINE' prevents GHC from floating the 'readIORef' on 'modeRef' out of
+-- the call site or CSE-ing it across calls.
+-- Each 'ifMutation' call must read 'modeRef' afresh so that 'collectCoverage'
+-- can start and stop collecting between tests in the coverage phase.
+--
+-- 'unsafeDupablePerformIO' skips the stack walk 'unsafePerformIO' does on
+-- every evaluation to make sure that no two threads run the IO of the same
+-- thunk at once.
+-- Without it, two threads can both run that IO, and a thread can stop running
+-- it at any point and never resume, because another thread finished the
+-- thunk first.
+-- Neither does harm here.
+-- The IO only reads, except for one 'atomicModifyIORef'' that inserts the key
+-- into the coverage set.
+-- That insert is idempotent, so running it twice is the same as running it
+-- once.
+-- It is atomic, so a run that stops partway has either inserted the key or
+-- left the set as it was, and the thread that finished the thunk instead has
+-- inserted the same key.
 {-# NOINLINE ifMutation #-}
 ifMutation :: MutationKey -> a -> a -> a
-ifMutation key mutated original =
-  unsafePerformIO $ do
-    active <- readIORef activeMutationKey
-    case active of
-      Just activeKey -> pure $ if activeKey == key then mutated else original
-      Nothing -> do
-        mSlot <- readIORef coverageSlot
-        case mSlot of
-          Nothing -> pure ()
-          Just ref -> do
-            let MutationKey k = key
-            -- Almost every evaluation is of a site that is already covered,
-            -- so look before paying for an atomic update.
-            covered <- readIORef ref
-            unless (IntSet.member k covered) $
-              atomicModifyIORef' ref (\s -> (IntSet.insert k s, ()))
+ifMutation (MutationKey key) mutated original =
+  unsafeDupablePerformIO $ do
+    mode <- readIORef modeRef
+    case mode of
+      ModeIdle -> pure original
+      -- Choosing in IO, instead of returning an if-expression, avoids
+      -- allocating a thunk for it on every evaluation.
+      ModeMutating active _ ->
+        if active == key then pure mutated else pure original
+      ModeCovering coverage -> do
+        -- Almost every evaluation is of a site that is already covered,
+        -- so look before paying for an atomic update.
+        covered <- readIORef coverage
+        unless (IntSet.member key covered) $
+          atomicModifyIORef' coverage (\c -> (IntSet.insert key c, ()))
         pure original
-
--- | Process-global slot for per-test coverage collection.
---
--- When 'Just ref' is installed, every 'ifMutation' call (with no active
--- mutation) inserts its key into @ref@.  Install and remove via
--- 'collectCoverage'.
-{-# NOINLINE coverageSlot #-}
-coverageSlot :: IORef (Maybe (IORef IntSet.IntSet))
-coverageSlot = unsafePerformIO (newIORef Nothing)
 
 -- | Run @action@ and return the keys of the mutation sites it evaluated.
 --
--- The slot is cleared when the action finishes, even if it throws.
+-- Collection stops when the action finishes, even if it throws.
 collectCoverage :: IO a -> IO (a, Set MutationKey)
 collectCoverage action = do
-  ref <- newIORef IntSet.empty
-  result <-
-    (writeIORef coverageSlot (Just ref) >> action)
-      `finally` writeIORef coverageSlot Nothing
-  covered <- readIORef ref
+  coverage <- newIORef IntSet.empty
+  let setCoverage :: Maybe (IORef IntSet) -> IO ()
+      setCoverage c =
+        atomicModifyIORef' modeRef $ \mode -> (mkMode (modeActive mode) c, ())
+  result <- (setCoverage (Just coverage) >> action) `finally` setCoverage Nothing
+  covered <- readIORef coverage
   pure (result, Set.fromDistinctAscList (map MutationKey (IntSet.toAscList covered)))

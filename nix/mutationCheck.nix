@@ -61,6 +61,9 @@
 # - assertAllKilled: return a check derivation that fails if any mutations survive (default: true)
 # - assertNoneUncovered: also fail the check derivation if any mutations are uncovered (default: true)
 # - ghcMemLimit: RTS heap limit for GHC during instrumented compilation
+# - optimisation: GHC optimisation level (0, 1 or 2) of the instrumented
+#       libraries (default: 0). Optimisation makes instrumented compilation
+#       slower and can make mutation runs much faster; see ./addManifest.nix.
 # - testProcessMemLimit: RTS heap limit for each mutation child during the
 #       mutation phase (default: "4g")
 # - coverageJobs: maximum number of coverage children to run concurrently.
@@ -112,6 +115,7 @@
   # (ill-typed/ill-kinded Core) fail at compile time instead of as a runtime
   # crash.  Off by default; see ./addManifest.nix.
 , coreLint ? false
+, optimisation ? 0
 , assertAllKilled ? true
 , assertNoneUncovered ? true
 , ghcMemLimit ? "16g"
@@ -165,7 +169,7 @@ let
         value = withPrebuiltSetup ((pkgs.haskell.lib.overrideCabal
           (addManifest
             {
-              inherit configFile ghcMemLimit coreLint;
+              inherit configFile ghcMemLimit coreLint optimisation;
             }
             super.${pkg})
           (_: leanLibraryAttrs // {

@@ -25,6 +25,8 @@
 
 { configFile ? null # Optional path to a YAML config file; passed to the plugin via --config-file=PATH
 , ghcMemLimit ? "16g" # RTS heap limit for GHC during instrumented compilation (e.g. "8g", "16g")
+, optimisation ? 0 # GHC optimisation level (0, 1 or 2) of the instrumented library,
+  # compiled with -fno-full-laziness whenever it is not 0.
 , coreLint ? false # Compile the instrumented library with -dcore-lint.  The plugin
   # rewrites typechecked Core, so a codegen bug can emit ill-typed/ill-kinded
   # Core that GHC's normal pipeline does not re-check — surfacing only as a
@@ -35,11 +37,35 @@
 }:
 pkg: # the Haskell package derivation to wrap
 
+assert builtins.elem optimisation [ 0 1 2 ];
 let
   configConfigureFlags =
     if configFile == null
     then [ ]
     else [ "--ghc-option=-fplugin-opt=Test.Syd.Mutation.Plugin:--config-file=${configFile}" ];
+  # Optimisation speeds up mutation runs whose tests spend their time in the
+  # instrumented library's own code.
+  # Runs dominated by IO, timeouts or test setup gain little or nothing.
+  # It can also make GHC spend superlinear time/memory simplifying the nested
+  # ifMutation case expressions the plugin generates, which is what level 0 is
+  # for.
+  #
+  # The explicit -O flag is not redundant.
+  # A package whose own configureFlags carry '--ghc-options=-O2' (sydtest's
+  # overlay does this for every package in this repo) passes that straight
+  # through to GHC after Cabal's own optimisation flag, so Cabal's flag
+  # alone is silently overridden.
+  # Passing -O last makes the intent hold whatever the package asked for.
+  optimisationFlags =
+    if optimisation == 0
+    then [ "--disable-optimization" "--ghc-option=-O0" ]
+    else [
+      "--enable-optimization=${toString optimisation}"
+      "--ghc-option=-O${toString optimisation}"
+      # The plugin refuses a module compiled with full laziness on; see
+      # renderFullLazinessError in Test.Syd.Mutation.Plugin.
+      "--ghc-option=-fno-full-laziness"
+    ];
 in
 (haskell.lib.overrideCabal pkg (old: {
   # Disable haddock: the haddock pass runs GHC with the plugin but without
@@ -82,16 +108,7 @@ in
     "--ghc-option=-package=sydtest-mutation-plugin"
   ] ++ (if coreLint then [ "--ghc-option=-dcore-lint" ] else [ ]);
   configureFlags = (old.configureFlags or [ ]) ++ configConfigureFlags
-    # Disable optimization so GHC doesn't spend superlinear time/memory
-    # simplifying the nested ifMutation case expressions the plugin generates.
-    #
-    # The explicit -O0 is not redundant. A package whose own configureFlags
-    # carry '--ghc-options=-O2' (sydtest's overlay does this for every package
-    # in this repo) passes that straight through to GHC after Cabal's own
-    # optimisation flag, so --disable-optimization alone is silently
-    # overridden and the instrumented build is optimised after all. Passing
-    # -O0 last makes the intent hold whatever the package asked for.
-    ++ [ "--disable-optimization" "--ghc-option=-O0" ]
+    ++ optimisationFlags
     # Override the default -j16 -A64M that Nix injects: use single-threaded
     # compilation with a small allocation area, and cap the heap.
     ++ [

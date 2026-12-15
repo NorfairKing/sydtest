@@ -55,6 +55,16 @@ spec = do
       result <- runMutationChildForest settings 4 Nothing forest
       shouldExitFail settings (timedValue result) `shouldBe` True
 
+    -- A test that holds the group's slot while waiting for its turn would
+    -- keep the test whose turn it is from ever getting that slot.
+    it "finishes a group of covering tests that may run only one at a time" $ do
+      let settings = defaultSettings {settingRandomiseExecutionOrder = False}
+          covering :: Spec
+          covering = parallelWith 1 $ mapM_ (\i -> it (show i) (pure () :: IO ())) [1 .. 100 :: Int]
+      forest <- annotateTestForestWithIds <$> mutationChildSpecForest settings covering
+      mResult <- timeout (30 * 1000000) (runMutationChildForest settings 4 Nothing forest)
+      fmap (shouldExitFail settings . timedValue) mResult `shouldBe` Just False
+
     it "runs one test at a time when it may run only one at once" $ do
       let settings = defaultSettings {settingRandomiseExecutionOrder = False}
       events <- newIORef ([] :: [Text])

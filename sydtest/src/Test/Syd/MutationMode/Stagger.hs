@@ -85,12 +85,24 @@ staggerTestForest stagger baselines forest = evalState (goForest forest) (Ticket
       DefAroundAllNode func sub -> DefAroundAllNode func <$> goForest sub
       DefAroundAllWithNode func sub -> DefAroundAllWithNode func <$> goForest sub
       DefAfterAllNode func sub -> DefAfterAllNode func <$> goForest sub
-      DefParallelismNode p sub -> DefParallelismNode p <$> goForest sub
+      DefParallelismNode p sub -> DefParallelismNode (staggeredParallelism p) <$> goForest sub
       DefRandomisationNode eor sub -> DefRandomisationNode eor <$> goForest sub
       DefTimeoutNode func sub -> DefTimeoutNode func <$> goForest sub
       DefRetriesNode func sub -> DefRetriesNode func <$> goForest sub
       DefFlakinessNode fm sub -> DefFlakinessNode fm <$> goForest sub
       DefExpectationNode em sub -> DefExpectationNode em <$> goForest sub
+
+    -- A group bounded to a few tests at once makes a test take one of the
+    -- group's slots before it waits for its turn.
+    -- A later test can take the last slot first, and then wait forever for
+    -- the turn of a test that is waiting for that slot.
+    -- Running such a group one test at a time keeps within its bound, at the
+    -- cost of not getting past a test in it that hangs.
+    staggeredParallelism :: Parallelism -> Parallelism
+    staggeredParallelism = \case
+      Parallel -> Parallel
+      ParallelWith _ -> Sequential
+      Sequential -> Sequential
 
 -- | Run a test once it is its turn and every test still running has overrun
 -- its threshold.

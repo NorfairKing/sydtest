@@ -63,7 +63,7 @@ import Test.Syd.Mutation.AugmentedManifest
     writeAugmentedManifestFile,
     writeMutationRunReport,
   )
-import Test.Syd.Mutation.Driver.ChildRts (acceptedChildCapabilitiesRtsFlags, withChildRtsFlags)
+import Test.Syd.Mutation.Driver.ChildRts (acceptedChildRtsFlags, childCapabilitiesRtsFlags, withChildRtsFlags)
 import Test.Syd.Mutation.Driver.OptParse (ChildCapabilities, SuiteConfig (..))
 import Test.Syd.Mutation.Manifest (isControlOperator)
 import Test.Syd.Mutation.Runtime (renderMutationId)
@@ -266,10 +266,13 @@ runMutationMode failFast debug augDir outDir childMemLimit childCapabilities mut
           }
   -- Read once here rather than once per child; see 'writeChildTask'.
   baselines <- readTestBaselineMapDirIfExists augDir
-  capabilityFlagsBySuite <-
+  let requestedRtsFlags =
+        childCapabilitiesRtsFlags childCapabilities
+          ++ maybe [] (\limit -> ["-M" ++ limit]) childMemLimit
+  rtsFlagsBySuite <-
     Map.traverseWithKey
       ( \suiteName SuiteConfig {suiteConfigExe, suiteConfigResourceDir} ->
-          acceptedChildCapabilitiesRtsFlags childCapabilities suiteName suiteConfigResourceDir suiteConfigExe
+          acceptedChildRtsFlags suiteName suiteConfigResourceDir suiteConfigExe requestedRtsFlags
       )
       (Map.intersection suiteConfigs (Map.filter (not . null) referenced))
   n <- case mutationJobs of
@@ -285,7 +288,7 @@ runMutationMode failFast debug augDir outDir childMemLimit childCapabilities mut
   let runGroup' (gix, AugmentedMutationGroup recs) =
         runOneGroup
           failFast
-          (runOne baselines capabilityFlagsBySuite startedVar totalMutations sem)
+          (runOne baselines rtsFlagsBySuite startedVar totalMutations sem)
           ( \r ->
               atomically $
                 modifyTVar' groupResultsVar (Map.insertWith (++) gix [r])
@@ -355,7 +358,7 @@ runMutationMode failFast debug augDir outDir childMemLimit childCapabilities mut
   -- when fail-fast trips.
   pure jsonReport
   where
-    runOne baselines capabilityFlagsBySuite startedVar totalMutations sem record =
+    runOne baselines rtsFlagsBySuite startedVar totalMutations sem record =
       bracket_ (waitQSem sem) (signalQSem sem) $ do
         let mid = augmentedMutationRecordId record
         emitMutationProgress startedVar debug totalMutations record
@@ -373,7 +376,7 @@ runMutationMode failFast debug augDir outDir childMemLimit childCapabilities mut
             outcomes <-
               runSuitesRetryingOverruns
                 baselines
-                capabilityFlagsBySuite
+                rtsFlagsBySuite
                 record
                 mid
                 suiteNames
@@ -403,11 +406,11 @@ runMutationMode failFast debug augDir outDir childMemLimit childCapabilities mut
     -- because the run this belongs to costs the better part of an hour.
     --
     -- [ref:TimeoutIsAKill]
-    runSuitesRetryingOverruns baselines capabilityFlagsBySuite record mid suiteNames (budget :| laterBudgets) = do
-      outcomes <- mapM (runOneSuite baselines capabilityFlagsBySuite record mid budget) suiteNames
+    runSuitesRetryingOverruns baselines rtsFlagsBySuite record mid suiteNames (budget :| laterBudgets) = do
+      outcomes <- mapM (runOneSuite baselines rtsFlagsBySuite record mid budget) suiteNames
       case (classifyOutcomes record outcomes, NE.nonEmpty laterBudgets) of
         (MutationTimedOut _, Just laterBudgets') ->
-          runSuitesRetryingOverruns baselines capabilityFlagsBySuite record mid suiteNames laterBudgets'
+          runSuitesRetryingOverruns baselines rtsFlagsBySuite record mid suiteNames laterBudgets'
         _ -> pure outcomes
 
     -- Map a control mutation's raw classification onto the control-specific
@@ -454,7 +457,7 @@ runMutationMode failFast debug augDir outDir childMemLimit childCapabilities mut
     killingSuiteLog outcomes =
       listToMaybe [rf | SuiteKilled (Just rf) <- NE.toList outcomes]
 
-    runOneSuite baselines capabilityFlagsBySuite record mid budgetMicros suiteName = do
+    runOneSuite baselines rtsFlagsBySuite record mid budgetMicros suiteName = do
       (exe, mResourceDir) <- case Map.lookup suiteName suiteConfigs of
         Just SuiteConfig {suiteConfigExe, suiteConfigResourceDir} ->
           pure (fromAbsFile suiteConfigExe, suiteConfigResourceDir)
@@ -470,9 +473,7 @@ runMutationMode failFast debug augDir outDir childMemLimit childCapabilities mut
               { unknownCoveringSuiteName = suiteName,
                 unknownCoveringSuiteDeclared = Map.keys suiteConfigs
               }
-      let rtsFlags =
-            Map.findWithDefault [] suiteName capabilityFlagsBySuite
-              ++ maybe [] (\limit -> ["-M" ++ limit]) childMemLimit
+      let rtsFlags = Map.findWithDefault [] suiteName rtsFlagsBySuite
           suiteNameStr = T.unpack suiteName
       -- Only the run of the child is classified: an exception from preparing
       -- its directory says nothing about whether a test noticed the mutation.

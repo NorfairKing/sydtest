@@ -23,6 +23,12 @@
   An overrun is scored as a kill only when it happened on both attempts, each
   with the whole budget.
 
+### Fixed
+
+* A suite that refuses an RTS flag the driver passes, such as `-M` under
+  GHC's default `-rtsopts=some`, no longer has every mutation scored as killed.
+  Its children start without that flag, with a warning.
+
 ## [0.4.4.0] - 2026-12-12
 
 ### Added

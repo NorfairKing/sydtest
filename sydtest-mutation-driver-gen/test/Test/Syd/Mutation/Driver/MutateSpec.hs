@@ -313,8 +313,8 @@ runMutationModeSpec = do
               )
           recorded <- readFile (fromAbsFile rtsFile)
           -- The first start is the driver asking whether the suite accepts the
-          -- capability count at all.
-          lines recorded `shouldBe` ["+RTS -N2 -RTS", "+RTS -N2 -M4g -RTS"]
+          -- flags at all.
+          lines recorded `shouldBe` ["+RTS -N2 -M4g -RTS", "+RTS -N2 -M4g -RTS"]
 
     it "does not kill a mutation because its suite refuses RTS options" $
       -- A suite linked with -rtsopts=none exits with a failure when it is
@@ -381,6 +381,85 @@ runMutationModeSpec = do
                 mutationTallyUncovered = 0,
                 mutationTallySkipped = 0
               }
+
+    it "starts a mutation child without the heap cap its suite refuses, keeping the capability count" $
+      -- A suite linked with GHC's default -rtsopts=some accepts -N but exits
+      -- with a failure when it is started with -M, before running a test.
+      withSystemTempDir "mutate-rtsopts-some-manifest" $ \manifestDir ->
+        withSystemTempDir "mutate-rtsopts-some-out" $ \outDir -> do
+          let rtsFile = manifestDir </> [relfile|child-rts.txt|]
+              exeFile = manifestDir </> [relfile|suite-exe|]
+          -- Records the RTS block of each mutation child it is started as.
+          writeExecutableFile
+            exeFile
+            ( unlines
+                [ "#!/bin/sh",
+                  "inrts=",
+                  "out=",
+                  "child=",
+                  "for a in \"$@\"; do",
+                  "  case \"$a\" in",
+                  "    -M*) echo 'suite-exe: Most RTS options are disabled. Link with -rtsopts to enable them.' >&2; exit 1 ;;",
+                  "    --mutation-one) child=1 ;;",
+                  "    +RTS) inrts=1; out=\"$a\" ;;",
+                  "    -RTS) inrts=; out=\"$out $a\" ;;",
+                  "    *) if [ -n \"$inrts\" ]; then out=\"$out $a\"; fi ;;",
+                  "  esac",
+                  "done",
+                  "if [ -n \"$child\" ]; then echo \"$out\" >> '" ++ fromAbsFile rtsFile ++ "'; fi",
+                  "exit 0"
+                ]
+            )
+          writeFile (fromAbsFile rtsFile) ""
+          let record =
+                AugmentedMutationRecord
+                  { augmentedMutationRecordId = MutationId ["M", "Op", "1", "1", "2"],
+                    augmentedMutationRecordOperator = "Op",
+                    augmentedMutationRecordOriginal = "+",
+                    augmentedMutationRecordReplacement = "-",
+                    augmentedMutationRecordModule = "M",
+                    augmentedMutationRecordLine = 1,
+                    augmentedMutationRecordEndLine = 1,
+                    augmentedMutationRecordColStart = 1,
+                    augmentedMutationRecordColEnd = 2,
+                    augmentedMutationRecordSourceFile = Nothing,
+                    augmentedMutationRecordSourceLines = [],
+                    augmentedMutationRecordMutatedLines = [],
+                    augmentedMutationRecordContextBefore = [],
+                    augmentedMutationRecordContextAfter = [],
+                    augmentedMutationRecordCoveringTests =
+                      Map.singleton "suite" [TestId (("t", 0) :| [])],
+                    augmentedMutationRecordTimeoutMicros = 30000000,
+                    augmentedMutationRecordBinding = Nothing,
+                    augmentedMutationRecordMitigation = Nothing
+                  }
+          writeAugmentedManifestFile
+            manifestDir
+            (AugmentedManifest [AugmentedMutationGroup [record]])
+          report <-
+            runMutationMode
+              False
+              False
+              manifestDir
+              outDir
+              (Just "4g")
+              (ChildCapabilities 2)
+              Nothing
+              ( Map.singleton
+                  "suite"
+                  SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
+              )
+          recorded <- readFile (fromAbsFile rtsFile)
+          (mutationRunReportMutations report, lines recorded)
+            `shouldBe` ( MutationTally
+                           { mutationTallyKilled = 0,
+                             mutationTallySurvived = 1,
+                             mutationTallyTimedOut = 0,
+                             mutationTallyUncovered = 0,
+                             mutationTallySkipped = 0
+                           },
+                         ["+RTS -N2 -RTS"]
+                       )
 
   it "throws UnknownCoveringSuite when the manifest references a suite not in suiteExes" $
     withSystemTempDir "mutate-spec" $ \dir -> do

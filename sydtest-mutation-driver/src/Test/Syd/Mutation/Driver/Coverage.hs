@@ -53,7 +53,7 @@ import Test.Syd.Mutation.AugmentedManifest
     readAugmentedManifestFileIfExists,
     writeAugmentedManifestFile,
   )
-import Test.Syd.Mutation.Driver.ChildRts (acceptedChildCapabilitiesRtsFlags, withChildRtsFlags)
+import Test.Syd.Mutation.Driver.ChildRts (acceptedChildRtsFlags, childCapabilitiesRtsFlags, withChildRtsFlags)
 import Test.Syd.Mutation.Driver.Mutate (startProcessAndWait)
 import Test.Syd.Mutation.Driver.OptParse (ChildCapabilities)
 import Test.Syd.Mutation.Manifest
@@ -144,7 +144,7 @@ runCoverageMode failFast manifestDirs augDir coverageJobs coverageRetry childCap
               { mutationKeyCollisionFirst = site,
                 mutationKeyCollisionSecond = childStartupMutationId
               }
-      rtsFlags <- acceptedChildCapabilitiesRtsFlags childCapabilities suiteName Nothing childExe
+      rtsFlags <- acceptedChildRtsFlags suiteName Nothing childExe (childCapabilitiesRtsFlags childCapabilities)
       leafIds <- listSuiteTestIds rtsFlags childExe
       let total = length leafIds
       if total == 0

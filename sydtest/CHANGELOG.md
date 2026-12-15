@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.34.0.0] - 2026-12-15
+
+### Changed
+
+* A mutation child starts its next covering test while the running one has
+  overrun its baseline by far, so one covering test that hangs no longer holds
+  up the others.
+  The new `--mutation-concurrent-tests` flag bounds how many run at once.
+  Use it with `sydtest-mutation-driver >= 0.5.0.0`.
+
+### Fixed
+
+* The asynchronous runner no longer drops the result of the test that
+  triggered `--fail-fast` when it arrives together with the abort.
+  Such a run could report no failure at all.
+
 ## [0.33.5.0] - 2026-12-12
 
 ### Changed

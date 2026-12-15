@@ -2,12 +2,22 @@
 
 module Test.Syd.OptParseSpec (spec) where
 
+import Data.Either (isLeft)
 import OptEnvConf.Test
 import Test.Syd
 import Test.Syd.OptParse
 
 spec :: Spec
 spec = do
+  describe "parseConcurrentTests" $ do
+    it "reads a number of tests" $
+      parseConcurrentTests "3" `shouldBe` Right 3
+    it "rejects zero tests" $
+      parseConcurrentTests "0" `shouldSatisfy` isLeft
+    it "rejects a negative number of tests instead of wrapping it around" $
+      parseConcurrentTests "-1" `shouldSatisfy` isLeft
+    it "rejects something that is not a number" $
+      parseConcurrentTests "many" `shouldSatisfy` isLeft
   describe "threadsFromWord" $ do
     it "uses every capability for zero threads" $
       threadsFromWord 0 `shouldBe` ByCapabilities

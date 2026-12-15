@@ -19,7 +19,12 @@ instance Validity SuitePkgSpec
 
 instance GenValid SuitePkgSpec
 
-instance Validity MutationDriverSettings
+instance Validity MutationDriverSettings where
+  validate settings =
+    mconcat
+      [ genericValidate settings,
+        declare "a mutation child may run at least one test at a time" (mutationDriverSettingConcurrentTests settings >= 1)
+      ]
 
 instance GenValid MutationDriverSettings
 
@@ -31,6 +36,11 @@ instance Validity DiffSource
 
 instance GenValid DiffSource
 
-instance Validity DiffSettings
+instance Validity DiffSettings where
+  validate settings =
+    mconcat
+      [ genericValidate settings,
+        declare "a mutation child may run at least one test at a time" (diffSettingConcurrentTests settings >= 1)
+      ]
 
 instance GenValid DiffSettings

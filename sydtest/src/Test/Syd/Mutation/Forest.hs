@@ -15,6 +15,7 @@ module Test.Syd.Mutation.Forest
     -- * Forest operations
     flattenTestForestWithIds,
     flattenTestForestWithIdsAndCallStacks,
+    annotateTestForestWithIds,
     filterTestForestByTrie,
     reorderTestForestByTiming,
     reorderForMutationChild,
@@ -151,9 +152,10 @@ flattenTestForestWith leaf f = evalState (execWriterT (goForest [] f)) Map.empty
         DefFlakinessNode _ sub -> goForest path sub
         DefExpectationNode _ sub -> goForest path sub
 
-    -- [tag:ReorderIdScheme] 'reorderTestForestByTiming' replicates this
-    -- per-description sibling-index assignment so its cost lookups line up with
-    -- the baselines recorded against these ids.
+    -- [tag:ReorderIdScheme] 'reorderTestForestByTiming' and
+    -- 'annotateTestForestWithIds' replicate this per-description sibling-index
+    -- assignment, so their ids line up with the ones coverage and baselines
+    -- are recorded against.
     nextKey :: SpecDefTree outers inner result -> WriterT [(TestId, a)] (State (Map Text Word)) (Maybe (Text, Word))
     nextKey tree = case descriptionOf tree of
       Nothing -> pure Nothing
@@ -169,11 +171,66 @@ flattenTestForestWith leaf f = evalState (execWriterT (goForest [] f)) Map.empty
       DefDescribeNode t _ -> Just t
       _ -> Nothing
 
+-- | Replace each test's value by its 'TestId'.
+--
+-- A filtered or reordered forest can no longer recompute these ids, because
+-- the per-description sibling index of a test shifts when a same-named
+-- sibling is dropped.
+-- Annotating first keeps every test paired with the id it was recorded under.
+annotateTestForestWithIds :: forall result. SpecDefForest '[] () result -> SpecDefForest '[] () TestId
+annotateTestForestWithIds f = evalState (goForest [] f) Map.empty
+  where
+    goForest ::
+      [(Text, Word)] ->
+      SpecDefForest outers inner result ->
+      State (Map Text Word) (SpecDefForest outers inner TestId)
+    goForest path sub = do
+      saved <- gets id
+      modify' (const Map.empty)
+      sub' <- mapM (goTree path) sub
+      modify' (const saved)
+      pure sub'
+
+    goTree ::
+      [(Text, Word)] ->
+      SpecDefTree outers inner result ->
+      State (Map Text Word) (SpecDefTree outers inner TestId)
+    goTree path = \case
+      DefSpecifyNode t td _ -> do
+        key <- siblingKey t
+        pure $ DefSpecifyNode t td (TestId (NE.reverse (key NE.:| path)))
+      DefPendingNode t mr -> do
+        _ <- siblingKey t
+        pure $ DefPendingNode t mr
+      DefDescribeNode t sub -> do
+        key <- siblingKey t
+        DefDescribeNode t <$> goForest (key : path) sub
+      DefSetupNode func sub -> DefSetupNode func <$> goForest path sub
+      DefBeforeAllNode func sub -> DefBeforeAllNode func <$> goForest path sub
+      DefBeforeAllWithNode func sub -> DefBeforeAllWithNode func <$> goForest path sub
+      DefWrapNode func sub -> DefWrapNode func <$> goForest path sub
+      DefAroundAllNode func sub -> DefAroundAllNode func <$> goForest path sub
+      DefAroundAllWithNode func sub -> DefAroundAllWithNode func <$> goForest path sub
+      DefAfterAllNode func sub -> DefAfterAllNode func <$> goForest path sub
+      DefParallelismNode p sub -> DefParallelismNode p <$> goForest path sub
+      DefRandomisationNode eor sub -> DefRandomisationNode eor <$> goForest path sub
+      DefTimeoutNode func sub -> DefTimeoutNode func <$> goForest path sub
+      DefRetriesNode func sub -> DefRetriesNode func <$> goForest path sub
+      DefFlakinessNode fm sub -> DefFlakinessNode fm <$> goForest path sub
+      DefExpectationNode em sub -> DefExpectationNode em <$> goForest path sub
+
+    -- [ref:ReorderIdScheme]
+    siblingKey :: Text -> State (Map Text Word) (Text, Word)
+    siblingKey t = do
+      idx <- gets (Map.findWithDefault 0 t)
+      modify' (Map.insert t (idx + 1))
+      pure (t, idx)
+
 -- | Filter a 'TestForest' to only the tests present in the given 'TestIdTrie'.
 --
 -- Wrapper nodes (setup, before-all, around-all, etc.) are kept whenever any
 -- of their children are kept.
-filterTestForestByTrie :: TestIdTrie -> TestForest '[] () -> TestForest '[] ()
+filterTestForestByTrie :: forall extra. TestIdTrie -> SpecDefForest '[] () extra -> SpecDefForest '[] () extra
 filterTestForestByTrie trie = snd . filterForest trie Map.empty
   where
     -- 'filterForestRev' accumulates in reverse so each kept tree is consed
@@ -184,17 +241,17 @@ filterTestForestByTrie trie = snd . filterForest trie Map.empty
     filterForest ::
       TestIdTrie ->
       Map Text Word ->
-      SpecDefForest outers inner () ->
-      (Map Text Word, SpecDefForest outers inner ())
+      SpecDefForest outers inner extra ->
+      (Map Text Word, SpecDefForest outers inner extra)
     filterForest t seen sub =
       let (seen', revAcc) = foldl (filterTree t) (seen, []) sub
        in (seen', reverse revAcc)
 
     filterTree ::
       TestIdTrie ->
-      (Map Text Word, SpecDefForest outers inner ()) ->
-      SpecDefTree outers inner () ->
-      (Map Text Word, SpecDefForest outers inner ())
+      (Map Text Word, SpecDefForest outers inner extra) ->
+      SpecDefTree outers inner extra ->
+      (Map Text Word, SpecDefForest outers inner extra)
     filterTree t (seen, acc) tree =
       let (mkey, seen') = nextKey seen tree
        in case tree of
@@ -229,10 +286,10 @@ filterTestForestByTrie trie = snd . filterForest trie Map.empty
 
     keepWrapper ::
       Map Text Word ->
-      SpecDefForest outers inner () ->
-      (SpecDefForest outers2 inner2 () -> SpecDefTree outers inner ()) ->
-      (Map Text Word, SpecDefForest outers2 inner2 ()) ->
-      (Map Text Word, SpecDefForest outers inner ())
+      SpecDefForest outers inner extra ->
+      (SpecDefForest outers2 inner2 extra -> SpecDefTree outers inner extra) ->
+      (Map Text Word, SpecDefForest outers2 inner2 extra) ->
+      (Map Text Word, SpecDefForest outers inner extra)
     keepWrapper seen' acc wrap (_, sub')
       | null sub' = (seen', acc)
       | otherwise = (seen', wrap sub' : acc)
@@ -283,15 +340,15 @@ filterTestForestByTrie trie = snd . filterForest trie Map.empty
 -- per-description sibling index of same-named siblings can shift relative to the
 -- baseline map's keys.  That degrades ordering quality for same-named siblings
 -- only, never which tests run.
-reorderTestForestByTiming :: Map TestId Word -> TestForest '[] () -> TestForest '[] ()
+reorderTestForestByTiming :: forall extra. Map TestId Word -> SpecDefForest '[] () extra -> SpecDefForest '[] () extra
 reorderTestForestByTiming costs = snd . goForest []
   where
     -- Reorder the sub-forest and report the minimum leaf cost it contains
     -- ('maxBound' when it contains no leaf, so leafless subtrees sort last).
     goForest ::
       [(Text, Word)] ->
-      SpecDefForest outers inner () ->
-      (Word, SpecDefForest outers inner ())
+      SpecDefForest outers inner extra ->
+      (Word, SpecDefForest outers inner extra)
     goForest path sub =
       let keyed =
             reverse $
@@ -310,8 +367,8 @@ reorderTestForestByTiming costs = snd . goForest []
     goTree ::
       [(Text, Word)] ->
       Maybe (Text, Word) ->
-      SpecDefTree outers inner () ->
-      (Word, SpecDefTree outers inner ())
+      SpecDefTree outers inner extra ->
+      (Word, SpecDefTree outers inner extra)
     goTree path mkey tree = case tree of
       DefSpecifyNode name td e -> case mkey of
         Nothing -> (maxBound, tree)
@@ -350,24 +407,24 @@ reorderTestForestByTiming costs = snd . goForest []
     -- wrapper contributes no path step (matching 'flattenTestForestWith'), so
     -- its children stay keyed under the same @path@.
     wrap ::
-      (SpecDefForest a b () -> SpecDefTree outers inner ()) ->
+      (SpecDefForest a b extra -> SpecDefTree outers inner extra) ->
       [(Text, Word)] ->
-      SpecDefForest a b () ->
-      (Word, SpecDefTree outers inner ())
+      SpecDefForest a b extra ->
+      (Word, SpecDefTree outers inner extra)
     wrap con path sub =
       let (cost, sub') = goForest path sub
        in (cost, con sub')
 
     -- [ref:ReorderIdScheme] Assign the per-description sibling index exactly as
     -- 'flattenTestForestWith' does, so cost lookups hit the baseline map.
-    nextKey :: Map Text Word -> SpecDefTree outers inner () -> (Maybe (Text, Word), Map Text Word)
+    nextKey :: Map Text Word -> SpecDefTree outers inner extra -> (Maybe (Text, Word), Map Text Word)
     nextKey seen tree = case descriptionOf tree of
       Nothing -> (Nothing, seen)
       Just t ->
         let idx = Map.findWithDefault 0 t seen
          in (Just (t, idx), Map.insert t (idx + 1) seen)
 
-    descriptionOf :: SpecDefTree outers inner () -> Maybe Text
+    descriptionOf :: SpecDefTree outers inner extra -> Maybe Text
     descriptionOf = \case
       DefSpecifyNode t _ _ -> Just t
       DefPendingNode t _ -> Just t
@@ -383,7 +440,7 @@ reorderTestForestByTiming costs = snd . goForest []
 -- Kept pure and separate from the child's IO so the gate is testable: the
 -- child reads the baseline and looks up 'settingRandomiseExecutionOrder', then
 -- hands both here.
-reorderForMutationChild :: Bool -> Maybe (Map TestId Word) -> TestForest '[] () -> TestForest '[] ()
+reorderForMutationChild :: Bool -> Maybe (Map TestId Word) -> SpecDefForest '[] () extra -> SpecDefForest '[] () extra
 reorderForMutationChild randomiseEnabled mCosts forest =
   case (randomiseEnabled, mCosts) of
     (True, Just costs) -> reorderTestForestByTiming costs forest

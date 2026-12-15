@@ -35,6 +35,7 @@ import GHC.Generics (Generic)
 import OptEnvConf
 import Path
 import Paths_sydtest_mutation_driver (version)
+import Test.Syd.OptParse (defaultMutationConcurrentTests, parseConcurrentTests)
 
 -- | Configuration for one sydtest test suite executable that the driver
 -- spawns as a coverage child and as a mutation child.  The driver builds
@@ -122,6 +123,8 @@ data MutationDriverSettings = MutationDriverSettings
     -- | Max mutation children to run concurrently ('Nothing' =
     -- 'getNumCapabilities').
     mutationDriverSettingMutationJobs :: !(Maybe Word),
+    -- | How many covering tests each mutation child may run at once.
+    mutationDriverSettingConcurrentTests :: !Word,
     mutationDriverSettingAugmentedManifestDir :: !(Path Abs Dir),
     mutationDriverSettingOutDir :: !(Path Abs Dir),
     mutationDriverSettingFailFast :: !Bool,
@@ -182,6 +185,8 @@ data DiffSettings = DiffSettings
     -- | Max mutation children to run concurrently ('Nothing' =
     -- 'getNumCapabilities').
     diffSettingMutationJobs :: !(Maybe Word),
+    -- | How many covering tests each mutation child may run at once.
+    diffSettingConcurrentTests :: !Word,
     -- | Output directory for report.json\/report.txt\/per-suite logs.
     diffSettingOutDir :: !(Path Abs Dir),
     -- | Whether to abort on the first surviving or uncovered mutation.
@@ -235,6 +240,7 @@ mutationDriverSettingsParser = do
           metavar "LIMIT"
         ]
   mutationDriverSettingMutationJobs <- mutationJobsParser
+  mutationDriverSettingConcurrentTests <- concurrentTestsParser
   mutationDriverSettingAugmentedManifestDir <-
     directoryPathSetting
       [ help "Directory for manifest-augmented.json (required)",
@@ -341,6 +347,7 @@ diffSettingsParser = do
           metavar "LIMIT"
         ]
   diffSettingMutationJobs <- mutationJobsParser
+  diffSettingConcurrentTests <- concurrentTestsParser
   diffSettingOutDir <-
     directoryPathSetting
       [ help "Output directory: where the driver writes report.txt, report.json, and per-suite *.log files (required)",
@@ -371,6 +378,19 @@ mutationJobsParser =
         long "mutation-jobs",
         metavar "INT"
       ]
+
+-- | The @--mutation-concurrent-tests@ option, shared by the @run@ and @diff@
+-- subcommands, and passed on to every mutation child.
+concurrentTestsParser :: Parser Word
+concurrentTestsParser =
+  setting
+    [ help "How many covering tests each mutation child may run at once, while the ones before them look hung",
+      reader $ eitherReader parseConcurrentTests,
+      option,
+      long "mutation-concurrent-tests",
+      metavar "INT",
+      value defaultMutationConcurrentTests
+    ]
 
 -- | The @--debug@ switch, shared by the @run@ and @diff@ subcommands:
 -- additionally print each mutation's full source diff as it is tested.

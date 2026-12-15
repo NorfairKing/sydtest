@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0.0] - 2026-12-15
+
+### Added
+
+* `--mutation-concurrent-tests`, passed on to every mutation child: how many
+  covering tests a child may run at once while the ones before them look hung.
+  Defaults to 4.
+  Test suites must be built with `sydtest >= 0.34.0.0`.
+
 ## [0.4.4.0] - 2026-12-12
 
 ### Changed

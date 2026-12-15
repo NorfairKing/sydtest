@@ -119,8 +119,10 @@ test-suite sydtest-test
       Test.Syd.FootgunSpec
       Test.Syd.GoldenSpec
       Test.Syd.InterruptSpec
+      Test.Syd.Mutation.ForestSpec
       Test.Syd.MutationGroupSkipSpec
       Test.Syd.MutationMode.SingleSpec
+      Test.Syd.MutationMode.StaggerSpec
       Test.Syd.MutationModeSpec
       Test.Syd.OptParseSpec
       Test.Syd.ParallelWithSpec

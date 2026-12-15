@@ -10,6 +10,7 @@
 -- | This module defines how to run a test suite
 module Test.Syd.Runner.Asynchronous
   ( runSpecForestAsynchronously,
+    runSpecForestAsynchronouslyCancellingOnFailFast,
     runSpecForestInterleavedWithOutputAsynchronously,
   )
 where
@@ -44,6 +45,33 @@ runSpecForestAsynchronously settings nbThreads testForest = do
       runPrinter = liftIO $ waiter abortVar handleForest
   ((), resultForest) <- concurrently runRunner runPrinter
   pure resultForest
+
+-- | Like 'runSpecForestAsynchronously', but once fail-fast trips, cancel the
+-- tests that are still running instead of waiting for them to finish.
+--
+-- Fail-fast has already decided the result by then, so a test that runs on,
+-- or hangs, can only delay it.
+--
+-- When fail-fast does not trip, this waits for the runner as usual, so the
+-- teardown of outer resources is not interrupted.
+runSpecForestAsynchronouslyCancellingOnFailFast :: Settings -> Word -> TestForest '[] () -> IO (Timed ResultForest)
+runSpecForestAsynchronouslyCancellingOnFailFast settings nbThreads testForest = do
+  setPseudorandomness (settingSeed settings)
+  handleForest <- makeHandleForest testForest
+  abortVar <- newEmptyMVar
+  withAsync (runner settings nbThreads abortVar handleForest) $ \runnerAsync ->
+    withAsync (waiter abortVar handleForest) $ \waiterAsync -> do
+      runnerOrWaiter <- waitEither runnerAsync waiterAsync
+      case runnerOrWaiter of
+        Left () -> wait waiterAsync
+        Right resultForest -> do
+          mAbort <- tryReadMVar abortVar
+          case mAbort of
+            -- Leaving 'withAsync' cancels the runner, and with it the
+            -- workers running tests.
+            Just AbortFailFast -> pure resultForest
+            Just (AbortException e) -> throwIO e
+            Nothing -> resultForest <$ wait runnerAsync
 
 runSpecForestInterleavedWithOutputAsynchronously :: Settings -> Word -> TestForest '[] () -> IO (Timed ResultForest)
 runSpecForestInterleavedWithOutputAsynchronously settings nbThreads testForest = do
@@ -88,13 +116,24 @@ data Abort
     AbortException !SomeException
 
 -- | Wait for a test's result, or 'Nothing' if the suite stopped early.
+--
+-- A result that has arrived is kept even when the suite has stopped.
+-- A test that fails fast puts its result before it stops the suite, so both
+-- can arrive at once, and the failure that stopped the suite must not be
+-- dropped.
+-- That is also why the result is read rather than taken: the losing side of
+-- the race would otherwise take it with it.
 awaitTestResult :: MVar Abort -> MVar (Timed TestRunReport) -> IO (Maybe (Timed TestRunReport))
 awaitTestResult abortVar var = do
-  abortOrResult <- race (readMVar abortVar) (takeMVar var)
+  abortOrResult <- race (readMVar abortVar) (readMVar var)
   case abortOrResult of
-    Left AbortFailFast -> pure Nothing
-    Left (AbortException e) -> throwIO e
     Right result -> pure (Just result)
+    Left abort -> do
+      mResult <- tryReadMVar var
+      case (mResult, abort) of
+        (Just result, _) -> pure (Just result)
+        (Nothing, AbortFailFast) -> pure Nothing
+        (Nothing, AbortException e) -> throwIO e
 
 -- | Record any exception that escapes an action, then let it propagate.
 --
@@ -216,6 +255,7 @@ runner settings nbThreads abortVar handleForest = do
     let waitForWorkersDone :: IO ()
         waitForWorkersDone = blockUntilDone jobQueue
 
+    -- [ref:StaggerTicketOrder]
     let goForest :: forall a. HandleForest a () -> R a ()
         goForest = mapM_ goTree
 

@@ -29,6 +29,7 @@ import Test.Syd.Mutation.Manifest (controlOperatorName)
 import Test.Syd.Mutation.Runtime (MutationId (..))
 import Test.Syd.Mutation.TestBaselineMap (TestBaselineMap (..), readTestBaselineMapDirIfExists)
 import Test.Syd.Mutation.TestId (TestId (..))
+import Test.Syd.OptParse (defaultMutationConcurrentTests)
 
 spec :: Spec
 spec = do
@@ -226,6 +227,7 @@ runMutationModeSpec = do
               outDir
               Nothing
               Nothing
+              defaultMutationConcurrentTests
               ( Map.singleton
                   "suite"
                   SuiteConfig
@@ -238,6 +240,56 @@ runMutationModeSpec = do
           canonRecorded <- canonicalizePath recordedDir
           canonResource <- canonicalizePath resourceDir
           canonRecorded `shouldBe` canonResource
+
+  it "tells each mutation child how many covering tests it may run at once" $
+    withSystemTempDir "mutate-concurrent-tests" $ \dir -> do
+      let argsFile = dir </> [relfile|child-args.txt|]
+          exeFile = dir </> [relfile|suite-exe|]
+      writeFile
+        (fromAbsFile exeFile)
+        (unlines ["#!/bin/sh", "echo \"$@\" > '" ++ fromAbsFile argsFile ++ "'", "exit 0"])
+      perms <- getPermissions exeFile
+      setPermissions exeFile (setOwnerExecutable True perms)
+      let record =
+            AugmentedMutationRecord
+              { augmentedMutationRecordId = MutationId ["M", "Op", "1", "1", "2"],
+                augmentedMutationRecordOperator = "Op",
+                augmentedMutationRecordOriginal = "+",
+                augmentedMutationRecordReplacement = "-",
+                augmentedMutationRecordModule = "M",
+                augmentedMutationRecordLine = 1,
+                augmentedMutationRecordEndLine = 1,
+                augmentedMutationRecordColStart = 1,
+                augmentedMutationRecordColEnd = 2,
+                augmentedMutationRecordSourceFile = Nothing,
+                augmentedMutationRecordSourceLines = [],
+                augmentedMutationRecordMutatedLines = [],
+                augmentedMutationRecordContextBefore = [],
+                augmentedMutationRecordContextAfter = [],
+                augmentedMutationRecordCoveringTests =
+                  Map.singleton "suite" [TestId (("t", 0) :| [])],
+                augmentedMutationRecordTimeoutMicros = 30000000,
+                augmentedMutationRecordBinding = Nothing,
+                augmentedMutationRecordMitigation = Nothing
+              }
+      writeAugmentedManifestFile
+        dir
+        (AugmentedManifest [AugmentedMutationGroup [record]])
+      _ <-
+        runMutationMode
+          False
+          False
+          dir
+          dir
+          Nothing
+          Nothing
+          3
+          ( Map.singleton
+              "suite"
+              SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
+          )
+      recorded <- readFile (fromAbsFile argsFile)
+      words recorded `shouldSatisfy` isInfixOf ["--mutation-concurrent-tests", "3"]
 
   it "throws UnknownCoveringSuite when the manifest references a suite not in suiteExes" $
     withSystemTempDir "mutate-spec" $ \dir -> do
@@ -267,7 +319,7 @@ runMutationModeSpec = do
         (AugmentedManifest [AugmentedMutationGroup [record]])
       result <-
         Exception.try $
-          runMutationMode False False dir dir Nothing Nothing Map.empty
+          runMutationMode False False dir dir Nothing Nothing defaultMutationConcurrentTests Map.empty
       case result of
         Left (UnknownCoveringSuite name _) -> name `shouldBe` "absent-suite"
         Right _ -> expectationFailure "expected UnknownCoveringSuite to be thrown"
@@ -315,6 +367,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
+            defaultMutationConcurrentTests
             ( Map.singleton
                 "suite"
                 SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
@@ -368,6 +421,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
+            defaultMutationConcurrentTests
             ( Map.singleton
                 "suite"
                 SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
@@ -423,6 +477,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
+            defaultMutationConcurrentTests
             ( Map.singleton
                 "suite"
                 SuiteConfig
@@ -483,6 +538,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
+            defaultMutationConcurrentTests
             ( Map.singleton
                 "suite"
                 SuiteConfig
@@ -553,6 +609,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
+            defaultMutationConcurrentTests
             ( Map.singleton
                 "suite"
                 SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}
@@ -605,6 +662,7 @@ runMutationModeSpec = do
             outDir
             Nothing
             Nothing
+            defaultMutationConcurrentTests
             ( Map.singleton
                 "suite"
                 SuiteConfig {suiteConfigExe = exeFile, suiteConfigResourceDir = Nothing}

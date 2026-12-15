@@ -76,6 +76,11 @@
 #       non-reproducible and inconsistent with a lower-volume diff-scoped
 #       run. Cap it for the same reason you cap 'coverageJobs'. Pass 'null'
 #       to fall back to the harness default of 'getNumCapabilities'.
+# - mutationConcurrentTests: how many covering tests each mutation child may
+#       run at once. A child only starts another covering test while the ones
+#       before it look hung, so this bounds how many hanging tests it can get
+#       past rather than how many usually run. Pass 1 to never run two at
+#       once. Defaults to the harness default (4).
 # - coverageRetry: how many times to retry a failing coverage child before
 #       giving up. Defaults to the harness default (3). Useful when test
 #       suites flake on contended resources (e.g. tmp-postgres' port binding)
@@ -116,6 +121,7 @@
   # Maximum number of mutation children to run concurrently during the
   # mutation phase. Defaults to 'coverageJobs' (the same contention cap).
 , mutationJobs ? coverageJobs
+, mutationConcurrentTests ? null
 , coverageRetry ? null
   # Whether to enable fail-fast in the harness run. Defaults to false because
   # e2e checks want the full report (driven by assertMutationScore), and
@@ -267,6 +273,9 @@ let
   mutationJobsFlag =
     pkgs.lib.optionalString (mutationJobs != null)
       "--mutation-jobs=${toString mutationJobs}";
+  mutationConcurrentTestsFlag =
+    pkgs.lib.optionalString (mutationConcurrentTests != null)
+      "--mutation-concurrent-tests=${toString mutationConcurrentTests}";
   coverageRetryFlag =
     pkgs.lib.optionalString (coverageRetry != null)
       "--coverage-retry=${toString coverageRetry}";
@@ -435,6 +444,7 @@ let
           --child-mem-limit=${testProcessMemLimit} \
           ${failFastFlag} \
           ${mutationJobsFlag} \
+          ${mutationConcurrentTestsFlag} \
           --mutation-augmented-manifest-dir=augmented \
           --out-dir="$out"
 
@@ -504,6 +514,7 @@ let
         ${coverageDirFlags} \
         --child-mem-limit=${testProcessMemLimit} \
         ${mutationJobsFlag} \
+        ${mutationConcurrentTestsFlag} \
         "''${out_dir_args[@]}" \
         "$@"
     '';

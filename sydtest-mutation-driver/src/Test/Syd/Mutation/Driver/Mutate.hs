@@ -221,6 +221,9 @@ runMutationMode ::
   -- and inconsistent with a lower-volume diff-scoped run.  Mirrors the
   -- coverage phase's @--coverage-jobs@.
   Maybe Word ->
+  -- | How many covering tests each mutation child may run at once, while
+  -- the ones before them look hung.
+  Word ->
   -- | Map of suite name to its config (exe + resource dir).  The exe is
   -- spawned for each covering suite; the resource dir becomes the child's
   -- working directory, so a mutation child enumerates the same spec forest
@@ -229,7 +232,7 @@ runMutationMode ::
   -- forest the child sees, producing false survivors.
   Map.Map Text SuiteConfig ->
   IO MutationRunReport
-runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteConfigs = do
+runMutationMode failFast debug augDir outDir childMemLimit mutationJobs concurrentTests suiteConfigs = do
   -- LineBuffering on stderr, as the coverage phase does, so each progress
   -- line reaches the fd when it ends rather than when the buffer happens to
   -- fill.  Under a block buffer a line is cut wherever the flush lands, and
@@ -478,7 +481,9 @@ runMutationMode failFast debug augDir outDir childMemLimit mutationJobs suiteCon
                 "--mutation-augmented-manifest-dir",
                 fromAbsDir childAugDir,
                 "--mutation-suite-name",
-                suiteNameStr
+                suiteNameStr,
+                "--mutation-concurrent-tests",
+                show concurrentTests
               ]
                 ++ rtsArgs
         classifySyncExceptionAsKilled $ do

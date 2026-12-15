@@ -128,6 +128,7 @@ runDiff DiffSettings {..} = do
         diffSettingOutDir
         diffSettingChildMemLimit
         diffSettingMutationJobs
+        diffSettingConcurrentTests
         suites
 
   -- 6. Final summary block: PASS/FAIL header + report paths, written to

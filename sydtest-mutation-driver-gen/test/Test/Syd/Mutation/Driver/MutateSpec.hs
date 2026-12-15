@@ -171,7 +171,11 @@ spec = do
         (writtenDirs, map fromRelFile writtenFiles)
           `shouldBe` ([], ["manifest-augmented.json"])
 
-  describe "runMutationMode" runMutationModeSpec
+  -- These tests write a stand-in suite executable and then run it.
+  -- A process forked by a test running at the same time can inherit the
+  -- descriptor the script was written through, and running the script then
+  -- fails with "Text file busy", which the driver counts as a kill.
+  describe "runMutationMode" $ sequential runMutationModeSpec
 
 runMutationModeSpec :: Spec
 runMutationModeSpec = do

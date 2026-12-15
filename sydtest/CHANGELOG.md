@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.6.0] - 2026-12-15
+
+### Fixed
+
+* The asynchronous runner no longer drops the result of the test that
+  triggered `--fail-fast` when that result arrives together with the abort.
+  Such a run could report no failure at all, and exit successfully.
+
 ## [0.33.5.0] - 2026-12-12
 
 ### Changed

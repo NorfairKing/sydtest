@@ -11,6 +11,8 @@
 module Test.Syd.Runner.Asynchronous
   ( runSpecForestAsynchronously,
     runSpecForestInterleavedWithOutputAsynchronously,
+    Abort (..),
+    awaitTestResult,
   )
 where
 
@@ -88,13 +90,24 @@ data Abort
     AbortException !SomeException
 
 -- | Wait for a test's result, or 'Nothing' if the suite stopped early.
-awaitTestResult :: MVar Abort -> MVar (Timed TestRunReport) -> IO (Maybe (Timed TestRunReport))
+--
+-- A result that has arrived is kept even when the suite has stopped.
+-- A test that fails fast puts its result before it stops the suite, so both
+-- can arrive at once, and the failure that stopped the suite must not be
+-- dropped.
+-- That is also why the result is read rather than taken: the losing side of
+-- the race would otherwise take it with it.
+awaitTestResult :: MVar Abort -> MVar result -> IO (Maybe result)
 awaitTestResult abortVar var = do
-  abortOrResult <- race (readMVar abortVar) (takeMVar var)
+  abortOrResult <- race (readMVar abortVar) (readMVar var)
   case abortOrResult of
-    Left AbortFailFast -> pure Nothing
-    Left (AbortException e) -> throwIO e
     Right result -> pure (Just result)
+    Left abort -> do
+      mResult <- tryReadMVar var
+      case (mResult, abort) of
+        (Just result, _) -> pure (Just result)
+        (Nothing, AbortFailFast) -> pure Nothing
+        (Nothing, AbortException e) -> throwIO e
 
 -- | Record any exception that escapes an action, then let it propagate.
 --

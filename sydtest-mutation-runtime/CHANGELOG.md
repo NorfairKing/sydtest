@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.1.0] - 2026-12-15
+
+### Added
+
+* `Test.Syd.Mutation.KeySet`, a set of `Int`s that many threads can insert
+  into at once.
+
+### Changed
+
+* `collectCoverage` records coverage in a `KeySet` instead of an
+  `IORef IntSet`, so evaluating a site that is already covered costs a hash
+  and usually one array read instead of a walk down an `IntSet`.
+
 ## [0.3.0.1] - 2026-12-15
 
 ### Changed

@@ -16,13 +16,11 @@ where
 
 import Autodocodec
 import Control.Exception (finally)
-import Control.Monad (unless)
 import Data.Bits (xor)
 import Data.Char (ord)
 import Data.GenValidity
 import Data.GenValidity.Text ()
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
-import Data.IntSet (IntSet)
 import qualified Data.IntSet as IntSet
 import Data.List (intercalate)
 import qualified Data.List as List
@@ -34,6 +32,7 @@ import GHC.Generics (Generic)
 import System.Environment (lookupEnv)
 import System.IO.Unsafe (unsafeDupablePerformIO, unsafePerformIO)
 import Test.QuickCheck (listOf1, suchThat)
+import Test.Syd.Mutation.KeySet (KeySet, insertKeySet, keySetToIntSet, newKeySet)
 
 -- | Identifies a single mutation site. The format of the strings is chosen by
 -- the plugin; the runtime only hashes it into a 'MutationKey'.
@@ -120,10 +119,10 @@ mutationKey mid_ =
 -- resumes when the mutation is deactivated.
 data Mode
   = ModeIdle
-  | ModeMutating !Int !(Maybe (IORef IntSet))
-  | ModeCovering !(IORef IntSet)
+  | ModeMutating !Int !(Maybe KeySet)
+  | ModeCovering !KeySet
 
-mkMode :: Maybe MutationKey -> Maybe (IORef IntSet) -> Mode
+mkMode :: Maybe MutationKey -> Maybe KeySet -> Mode
 mkMode active coverage = case active of
   Just (MutationKey key) -> ModeMutating key coverage
   Nothing -> maybe ModeIdle ModeCovering coverage
@@ -134,7 +133,7 @@ modeActive = \case
   ModeMutating key _ -> Just (MutationKey key)
   ModeCovering _ -> Nothing
 
-modeCoverage :: Mode -> Maybe (IORef IntSet)
+modeCoverage :: Mode -> Maybe KeySet
 modeCoverage = \case
   ModeIdle -> Nothing
   ModeMutating _ coverage -> coverage
@@ -193,13 +192,12 @@ setActiveMutation mid_ =
 -- it at any point and never resume, because another thread finished the
 -- thunk first.
 -- Neither does harm here.
--- The IO only reads, except for one 'atomicModifyIORef'' that inserts the key
--- into the coverage set.
+-- The IO only reads, except for inserting the key into the coverage set.
 -- That insert is idempotent, so running it twice is the same as running it
 -- once.
--- It is atomic, so a run that stops partway has either inserted the key or
--- left the set as it was, and the thread that finished the thunk instead has
--- inserted the same key.
+-- An insert that stops partway leaves the set intact (see
+-- "Test.Syd.Mutation.KeySet"), and the thread that finished the thunk
+-- instead has inserted the same key.
 {-# NOINLINE ifMutation #-}
 ifMutation :: MutationKey -> a -> a -> a
 ifMutation (MutationKey key) mutated original =
@@ -212,11 +210,7 @@ ifMutation (MutationKey key) mutated original =
       ModeMutating active _ ->
         if active == key then pure mutated else pure original
       ModeCovering coverage -> do
-        -- Almost every evaluation is of a site that is already covered,
-        -- so look before paying for an atomic update.
-        covered <- readIORef coverage
-        unless (IntSet.member key covered) $
-          atomicModifyIORef' coverage (\c -> (IntSet.insert key c, ()))
+        insertKeySet coverage key
         pure original
 
 -- | Run @action@ and return the keys of the mutation sites it evaluated.
@@ -224,10 +218,10 @@ ifMutation (MutationKey key) mutated original =
 -- Collection stops when the action finishes, even if it throws.
 collectCoverage :: IO a -> IO (a, Set MutationKey)
 collectCoverage action = do
-  coverage <- newIORef IntSet.empty
-  let setCoverage :: Maybe (IORef IntSet) -> IO ()
+  coverage <- newKeySet
+  let setCoverage :: Maybe KeySet -> IO ()
       setCoverage c =
         atomicModifyIORef' modeRef $ \mode -> (mkMode (modeActive mode) c, ())
   result <- (setCoverage (Just coverage) >> action) `finally` setCoverage Nothing
-  covered <- readIORef coverage
+  covered <- keySetToIntSet coverage
   pure (result, Set.fromDistinctAscList (map MutationKey (IntSet.toAscList covered)))

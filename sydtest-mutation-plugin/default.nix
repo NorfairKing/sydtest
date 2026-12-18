@@ -1,16 +1,16 @@
 { mkDerivation, aeson, base, bytestring, containers, directory
 , filepath, ghc, ghc-boot, lib, mtl, opt-env-conf
-, opt-env-conf-test, path, path-io, safe-coloured-text, sydtest
-, sydtest-discover, sydtest-mutation-runtime, template-haskell
-, text
+, opt-env-conf-test, path, path-io, safe-coloured-text, scientific
+, sydtest, sydtest-discover, sydtest-mutation-runtime
+, template-haskell, text
 }:
 mkDerivation {
   pname = "sydtest-mutation-plugin";
-  version = "0.6.0.0";
+  version = "0.6.1.0";
   src = ./.;
   libraryHaskellDepends = [
     aeson base bytestring containers directory filepath ghc ghc-boot
-    mtl opt-env-conf path path-io safe-coloured-text
+    mtl opt-env-conf path path-io safe-coloured-text scientific
     sydtest-mutation-runtime template-haskell text
   ];
   testHaskellDepends = [

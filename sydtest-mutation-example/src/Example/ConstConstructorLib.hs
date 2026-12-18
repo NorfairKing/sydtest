@@ -54,8 +54,9 @@ data Shape = Circle Int | Square Int
 --
 -- Three kinds of 'ConstConstructor' site, all at arity 0:
 --
---   * the whole @if@ expression, which is not constructor-headed, so all
---     three constructors are offered;
+--   * the whole @if@ expression, which is not constructor-headed, so it is
+--     offered as many constructors as the in-repo mutation config's
+--     @max-replacements@ lets it, the first in declaration order;
 --   * the two branches, which are constructors, so each is replaced by the
 --     two /other/ constructors and never by itself.
 directionOf :: Int -> Direction
@@ -64,8 +65,9 @@ directionOf n = if even n then North else East
 -- | The directions for a list of numbers.
 --
 -- @directionOf@ is passed to 'map' rather than applied, so
--- 'ConstConstructor' fires on it at arity 1 and produces @(\\_ -> North)@,
--- @(\\_ -> East)@ and @(\\_ -> South)@.
+-- 'ConstConstructor' fires on it at arity 1 and produces @(\\_ -> North)@
+-- and @(\\_ -> East)@, and @(\\_ -> South)@ too where @max-replacements@
+-- lets it.
 directionsOf :: [Int] -> [Direction]
 directionsOf = map directionOf
 
@@ -154,7 +156,7 @@ northAt n = Map.singleton n North
 -- above there is nothing in the compiler to read it off: the in-repo mutation
 -- config lists @constantDirection@ under the operator's @skip-calls-to@ key.
 -- Without that entry the call in 'homeDirection' would carry a mutation to
--- each of the three constructors, all three equivalent and unkillable.
+-- each constructor it is offered, every one equivalent and unkillable.
 --
 -- The key skips /calls/, so the body below is a mutation site like any
 -- other: switching this @North@ to @East@ changes what the function answers,

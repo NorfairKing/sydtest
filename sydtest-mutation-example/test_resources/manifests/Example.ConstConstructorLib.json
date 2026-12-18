@@ -14,16 +14,16 @@
         "-- given.",
         "constantDirection :: () -> Direction"
       ],
-      "end_line": 168,
+      "end_line": 170,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "168",
+        "170",
         "24",
         "29",
         "1"
       ],
-      "line": 168,
+      "line": 170,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "constantDirection () = East"
@@ -50,16 +50,16 @@
         "-- given.",
         "constantDirection :: () -> Direction"
       ],
-      "end_line": 168,
+      "end_line": 170,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "168",
+        "170",
         "24",
         "29",
         "2"
       ],
-      "line": 168,
+      "line": 170,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "constantDirection () = South"
@@ -88,16 +88,16 @@
         "-- given.",
         "constantDirection :: () -> Direction"
       ],
-      "end_line": 168,
+      "end_line": 170,
       "id": [
         "Example.ConstConstructorLib",
         "Control",
-        "168",
+        "170",
         "24",
         "29",
         "0"
       ],
-      "line": 168,
+      "line": 170,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "constantDirection () = North"
@@ -126,16 +126,16 @@
         "-- 'ConstConstructor' does fire here and offers @Tip@.",
         "northAt :: Int -> Map Int Direction"
       ],
-      "end_line": 149,
+      "end_line": 151,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "149",
+        "151",
         "29",
         "34",
         "1"
       ],
-      "line": 149,
+      "line": 151,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "northAt n = Map.singleton n East"
@@ -162,16 +162,16 @@
         "-- 'ConstConstructor' does fire here and offers @Tip@.",
         "northAt :: Int -> Map Int Direction"
       ],
-      "end_line": 149,
+      "end_line": 151,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "149",
+        "151",
         "29",
         "34",
         "2"
       ],
-      "line": 149,
+      "line": 151,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "northAt n = Map.singleton n South"
@@ -200,16 +200,16 @@
         "-- 'ConstConstructor' does fire here and offers @Tip@.",
         "northAt :: Int -> Map Int Direction"
       ],
-      "end_line": 149,
+      "end_line": 151,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "149",
+        "151",
         "13",
         "34",
         "1"
       ],
-      "line": 149,
+      "line": 151,
       "mitigation": "If `singleton` always returns the same constructor this is an equivalent mutant that no test can kill; add `singleton` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -239,16 +239,16 @@
         "-- | A 'Shape'-typed constant.  Only the integer literal is a mutation site.",
         "unitSquare :: Shape"
       ],
-      "end_line": 122,
+      "end_line": 124,
       "id": [
         "Example.ConstConstructorLib",
         "IntLit",
-        "122",
+        "124",
         "21",
         "22",
         "1"
       ],
-      "line": 122,
+      "line": 124,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "unitSquare = Square 0"
@@ -275,16 +275,16 @@
         "-- | A 'Shape'-typed constant.  Only the integer literal is a mutation site.",
         "unitSquare :: Shape"
       ],
-      "end_line": 122,
+      "end_line": 124,
       "id": [
         "Example.ConstConstructorLib",
         "IntLit",
-        "122",
+        "124",
         "21",
         "22",
         "2"
       ],
-      "line": 122,
+      "line": 124,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "unitSquare = Square -1"
@@ -313,16 +313,16 @@
         "myHead :: [a] -> MyMaybe a",
         "myHead [] = MyNothing"
       ],
-      "end_line": 118,
+      "end_line": 120,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "118",
+        "120",
         "18",
         "26",
         "1"
       ],
-      "line": 118,
+      "line": 120,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "myHead (x : _) = MyNothing"
@@ -351,16 +351,16 @@
         "-- only constant of the type, so it is not a mutation site at all.",
         "myHead :: [a] -> MyMaybe a"
       ],
-      "end_line": 117,
+      "end_line": 119,
       "id": [
         "Example.ConstConstructorLib",
         "RemoveClause",
-        "117",
+        "119",
         "1",
         "22",
         "1"
       ],
-      "line": 117,
+      "line": 119,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [],
       "operator": "RemoveClause",
@@ -385,16 +385,16 @@
         "myHead :: [a] -> MyMaybe a",
         "myHead [] = MyNothing"
       ],
-      "end_line": 118,
+      "end_line": 120,
       "id": [
         "Example.ConstConstructorLib",
         "RemoveClause",
-        "118",
+        "120",
         "1",
         "26",
         "2"
       ],
-      "line": 118,
+      "line": 120,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [],
       "operator": "RemoveClause",
@@ -421,16 +421,16 @@
         "-- rewrite the whole infix expression in prefix form instead.",
         "(?:) :: Direction -> Direction -> Int -> Direction"
       ],
-      "end_line": 104,
+      "end_line": 106,
       "id": [
         "Example.ConstConstructorLib",
         "ConstBool",
-        "104",
+        "106",
         "17",
         "23",
         "1"
       ],
-      "line": 104,
+      "line": 106,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "(?:) a b n = if True then a else b"
@@ -457,16 +457,16 @@
         "-- rewrite the whole infix expression in prefix form instead.",
         "(?:) :: Direction -> Direction -> Int -> Direction"
       ],
-      "end_line": 104,
+      "end_line": 106,
       "id": [
         "Example.ConstConstructorLib",
         "ConstBool",
-        "104",
+        "106",
         "17",
         "23",
         "2"
       ],
-      "line": 104,
+      "line": 106,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "(?:) a b n = if False then a else b"
@@ -495,16 +495,16 @@
         "-- rewrite the whole infix expression in prefix form instead.",
         "(?:) :: Direction -> Direction -> Int -> Direction"
       ],
-      "end_line": 104,
+      "end_line": 106,
       "id": [
         "Example.ConstConstructorLib",
         "Negate",
-        "104",
+        "106",
         "17",
         "23",
         "1"
       ],
-      "line": 104,
+      "line": 106,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "(?:) a b n = if not (even n) then a else b"
@@ -533,16 +533,16 @@
         "-- rewrite the whole infix expression in prefix form instead.",
         "(?:) :: Direction -> Direction -> Int -> Direction"
       ],
-      "end_line": 104,
+      "end_line": 106,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "104",
+        "106",
         "29",
         "30",
         "1"
       ],
-      "line": 104,
+      "line": 106,
       "mitigation": "If `a` always returns the same constructor this is an equivalent mutant that no test can kill; add `a` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -570,16 +570,16 @@
         "-- rewrite the whole infix expression in prefix form instead.",
         "(?:) :: Direction -> Direction -> Int -> Direction"
       ],
-      "end_line": 104,
+      "end_line": 106,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "104",
+        "106",
         "29",
         "30",
         "2"
       ],
-      "line": 104,
+      "line": 106,
       "mitigation": "If `a` always returns the same constructor this is an equivalent mutant that no test can kill; add `a` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -588,43 +588,6 @@
       "operator": "ConstConstructor",
       "original": "e",
       "replacement": "East",
-      "source_file": "src/Example/ConstConstructorLib.hs",
-      "source_lines": [
-        "(?:) a b n = if even n then a else b"
-      ]
-    },
-    {
-      "binding": "?:",
-      "col_end": 30,
-      "col_start": 29,
-      "context_after": [
-        "",
-        "-- | The direction for a number, chosen by an infix partial application.",
-        "pick :: Int -> Direction"
-      ],
-      "context_before": [
-        "-- lambda into the operator slot would not reparse, so the preview has to",
-        "-- rewrite the whole infix expression in prefix form instead.",
-        "(?:) :: Direction -> Direction -> Int -> Direction"
-      ],
-      "end_line": 104,
-      "id": [
-        "Example.ConstConstructorLib",
-        "ConstConstructor",
-        "104",
-        "29",
-        "30",
-        "3"
-      ],
-      "line": 104,
-      "mitigation": "If `a` always returns the same constructor this is an equivalent mutant that no test can kill; add `a` to this operator's `skip-calls-to` config to suppress it.",
-      "module": "Example.ConstConstructorLib",
-      "mutated_lines": [
-        "(?:) a b n = if even n then South else b"
-      ],
-      "operator": "ConstConstructor",
-      "original": "e",
-      "replacement": "South",
       "source_file": "src/Example/ConstConstructorLib.hs",
       "source_lines": [
         "(?:) a b n = if even n then a else b"
@@ -646,16 +609,16 @@
         "-- rewrite the whole infix expression in prefix form instead.",
         "(?:) :: Direction -> Direction -> Int -> Direction"
       ],
-      "end_line": 104,
+      "end_line": 106,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "104",
+        "106",
         "36",
         "37",
         "1"
       ],
-      "line": 104,
+      "line": 106,
       "mitigation": "If `b` always returns the same constructor this is an equivalent mutant that no test can kill; add `b` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -683,16 +646,16 @@
         "-- rewrite the whole infix expression in prefix form instead.",
         "(?:) :: Direction -> Direction -> Int -> Direction"
       ],
-      "end_line": 104,
+      "end_line": 106,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "104",
+        "106",
         "36",
         "37",
         "2"
       ],
-      "line": 104,
+      "line": 106,
       "mitigation": "If `b` always returns the same constructor this is an equivalent mutant that no test can kill; add `b` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -701,43 +664,6 @@
       "operator": "ConstConstructor",
       "original": "e",
       "replacement": "East",
-      "source_file": "src/Example/ConstConstructorLib.hs",
-      "source_lines": [
-        "(?:) a b n = if even n then a else b"
-      ]
-    },
-    {
-      "binding": "?:",
-      "col_end": 37,
-      "col_start": 36,
-      "context_after": [
-        "",
-        "-- | The direction for a number, chosen by an infix partial application.",
-        "pick :: Int -> Direction"
-      ],
-      "context_before": [
-        "-- lambda into the operator slot would not reparse, so the preview has to",
-        "-- rewrite the whole infix expression in prefix form instead.",
-        "(?:) :: Direction -> Direction -> Int -> Direction"
-      ],
-      "end_line": 104,
-      "id": [
-        "Example.ConstConstructorLib",
-        "ConstConstructor",
-        "104",
-        "36",
-        "37",
-        "3"
-      ],
-      "line": 104,
-      "mitigation": "If `b` always returns the same constructor this is an equivalent mutant that no test can kill; add `b` to this operator's `skip-calls-to` config to suppress it.",
-      "module": "Example.ConstConstructorLib",
-      "mutated_lines": [
-        "(?:) a b n = if even n then a else South"
-      ],
-      "operator": "ConstConstructor",
-      "original": "e",
-      "replacement": "South",
       "source_file": "src/Example/ConstConstructorLib.hs",
       "source_lines": [
         "(?:) a b n = if even n then a else b"
@@ -759,16 +685,16 @@
         "-- rewrite the whole infix expression in prefix form instead.",
         "(?:) :: Direction -> Direction -> Int -> Direction"
       ],
-      "end_line": 104,
+      "end_line": 106,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "104",
+        "106",
         "14",
         "37",
         "1"
       ],
-      "line": 104,
+      "line": 106,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "(?:) a b n = North"
@@ -795,16 +721,16 @@
         "-- rewrite the whole infix expression in prefix form instead.",
         "(?:) :: Direction -> Direction -> Int -> Direction"
       ],
-      "end_line": 104,
+      "end_line": 106,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "104",
+        "106",
         "14",
         "37",
         "2"
       ],
-      "line": 104,
+      "line": 106,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "(?:) a b n = East"
@@ -812,42 +738,6 @@
       "operator": "ConstConstructor",
       "original": "e",
       "replacement": "East",
-      "source_file": "src/Example/ConstConstructorLib.hs",
-      "source_lines": [
-        "(?:) a b n = if even n then a else b"
-      ]
-    },
-    {
-      "binding": "?:",
-      "col_end": 37,
-      "col_start": 14,
-      "context_after": [
-        "",
-        "-- | The direction for a number, chosen by an infix partial application.",
-        "pick :: Int -> Direction"
-      ],
-      "context_before": [
-        "-- lambda into the operator slot would not reparse, so the preview has to",
-        "-- rewrite the whole infix expression in prefix form instead.",
-        "(?:) :: Direction -> Direction -> Int -> Direction"
-      ],
-      "end_line": 104,
-      "id": [
-        "Example.ConstConstructorLib",
-        "ConstConstructor",
-        "104",
-        "14",
-        "37",
-        "3"
-      ],
-      "line": 104,
-      "module": "Example.ConstConstructorLib",
-      "mutated_lines": [
-        "(?:) a b n = South"
-      ],
-      "operator": "ConstConstructor",
-      "original": "e",
-      "replacement": "South",
       "source_file": "src/Example/ConstConstructorLib.hs",
       "source_lines": [
         "(?:) a b n = if even n then a else b"
@@ -869,16 +759,16 @@
         "-- | The direction for a number, chosen by an infix partial application.",
         "pick :: Int -> Direction"
       ],
-      "end_line": 108,
+      "end_line": 110,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "108",
+        "110",
         "14",
         "16",
         "1"
       ],
-      "line": 108,
+      "line": 110,
       "mitigation": "If `?:` always returns the same constructor this is an equivalent mutant that no test can kill; add `?:` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -906,16 +796,16 @@
         "-- | The direction for a number, chosen by an infix partial application.",
         "pick :: Int -> Direction"
       ],
-      "end_line": 108,
+      "end_line": 110,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "108",
+        "110",
         "14",
         "16",
         "2"
       ],
-      "line": 108,
+      "line": 110,
       "mitigation": "If `?:` always returns the same constructor this is an equivalent mutant that no test can kill; add `?:` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -924,43 +814,6 @@
       "operator": "ConstConstructor",
       "original": "f",
       "replacement": "\\_ _ _ -> East",
-      "source_file": "src/Example/ConstConstructorLib.hs",
-      "source_lines": [
-        "pick = North ?: East"
-      ]
-    },
-    {
-      "binding": "pick",
-      "col_end": 16,
-      "col_start": 14,
-      "context_after": [
-        "",
-        "-- | The head of a list, as a 'MyMaybe'.",
-        "--"
-      ],
-      "context_before": [
-        "",
-        "-- | The direction for a number, chosen by an infix partial application.",
-        "pick :: Int -> Direction"
-      ],
-      "end_line": 108,
-      "id": [
-        "Example.ConstConstructorLib",
-        "ConstConstructor",
-        "108",
-        "14",
-        "16",
-        "3"
-      ],
-      "line": 108,
-      "mitigation": "If `?:` always returns the same constructor this is an equivalent mutant that no test can kill; add `?:` to this operator's `skip-calls-to` config to suppress it.",
-      "module": "Example.ConstConstructorLib",
-      "mutated_lines": [
-        "pick = (\\_ _ _ -> South) (North) (East)"
-      ],
-      "operator": "ConstConstructor",
-      "original": "f",
-      "replacement": "\\_ _ _ -> South",
       "source_file": "src/Example/ConstConstructorLib.hs",
       "source_lines": [
         "pick = North ?: East"
@@ -982,16 +835,16 @@
         "-- | The direction for a number, chosen by an infix partial application.",
         "pick :: Int -> Direction"
       ],
-      "end_line": 108,
+      "end_line": 110,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "108",
+        "110",
         "8",
         "13",
         "1"
       ],
-      "line": 108,
+      "line": 110,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "pick = East ?: East"
@@ -1018,16 +871,16 @@
         "-- | The direction for a number, chosen by an infix partial application.",
         "pick :: Int -> Direction"
       ],
-      "end_line": 108,
+      "end_line": 110,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "108",
+        "110",
         "8",
         "13",
         "2"
       ],
-      "line": 108,
+      "line": 110,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "pick = South ?: East"
@@ -1057,16 +910,16 @@
         "-- | The direction for a number, chosen by an infix partial application.",
         "pick :: Int -> Direction"
       ],
-      "end_line": 108,
+      "end_line": 110,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "108",
+        "110",
         "17",
         "21",
         "1"
       ],
-      "line": 108,
+      "line": 110,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "pick = North ?: North"
@@ -1093,16 +946,16 @@
         "-- | The direction for a number, chosen by an infix partial application.",
         "pick :: Int -> Direction"
       ],
-      "end_line": 108,
+      "end_line": 110,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "108",
+        "110",
         "17",
         "21",
         "2"
       ],
-      "line": 108,
+      "line": 110,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "pick = North ?: South"
@@ -1131,16 +984,16 @@
         "-- | The direction for a number, chosen by an infix partial application.",
         "pick :: Int -> Direction"
       ],
-      "end_line": 108,
+      "end_line": 110,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "108",
+        "110",
         "8",
         "21",
         "1"
       ],
-      "line": 108,
+      "line": 110,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "pick = (\\_ -> North)"
@@ -1167,16 +1020,16 @@
         "-- | The direction for a number, chosen by an infix partial application.",
         "pick :: Int -> Direction"
       ],
-      "end_line": 108,
+      "end_line": 110,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "108",
+        "110",
         "8",
         "21",
         "2"
       ],
-      "line": 108,
+      "line": 110,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "pick = (\\_ -> East)"
@@ -1184,42 +1037,6 @@
       "operator": "ConstConstructor",
       "original": "f",
       "replacement": "\\_ -> East",
-      "source_file": "src/Example/ConstConstructorLib.hs",
-      "source_lines": [
-        "pick = North ?: East"
-      ]
-    },
-    {
-      "binding": "pick",
-      "col_end": 21,
-      "col_start": 8,
-      "context_after": [
-        "",
-        "-- | The head of a list, as a 'MyMaybe'.",
-        "--"
-      ],
-      "context_before": [
-        "",
-        "-- | The direction for a number, chosen by an infix partial application.",
-        "pick :: Int -> Direction"
-      ],
-      "end_line": 108,
-      "id": [
-        "Example.ConstConstructorLib",
-        "ConstConstructor",
-        "108",
-        "8",
-        "21",
-        "3"
-      ],
-      "line": 108,
-      "module": "Example.ConstConstructorLib",
-      "mutated_lines": [
-        "pick = (\\_ -> South)"
-      ],
-      "operator": "ConstConstructor",
-      "original": "f",
-      "replacement": "\\_ -> South",
       "source_file": "src/Example/ConstConstructorLib.hs",
       "source_lines": [
         "pick = North ?: East"
@@ -1241,16 +1058,16 @@
         "-- equivalent mutant no test can kill.",
         "taggedOn :: Tagged Int"
       ],
-      "end_line": 94,
+      "end_line": 96,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "94",
+        "96",
         "12",
         "14",
         "1"
       ],
-      "line": 94,
+      "line": 96,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "taggedOn = Off :: Tagged Int"
@@ -1279,16 +1096,16 @@
         "-- constructor is 'On', so 'ConstConstructor' produces exactly one mutant.",
         "taggedOff :: Tagged Int"
       ],
-      "end_line": 85,
+      "end_line": 87,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "85",
+        "87",
         "13",
         "16",
         "1"
       ],
-      "line": 85,
+      "line": 87,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "taggedOff = On"
@@ -1317,16 +1134,16 @@
         "-- operands do carry one each.",
         "isNorth :: Direction -> Bool"
       ],
-      "end_line": 80,
+      "end_line": 82,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "80",
+        "82",
         "13",
         "14",
         "1"
       ],
-      "line": 80,
+      "line": 82,
       "mitigation": "If `d` always returns the same constructor this is an equivalent mutant that no test can kill; add `d` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -1354,16 +1171,16 @@
         "-- operands do carry one each.",
         "isNorth :: Direction -> Bool"
       ],
-      "end_line": 80,
+      "end_line": 82,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "80",
+        "82",
         "13",
         "14",
         "2"
       ],
-      "line": 80,
+      "line": 82,
       "mitigation": "If `d` always returns the same constructor this is an equivalent mutant that no test can kill; add `d` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -1372,43 +1189,6 @@
       "operator": "ConstConstructor",
       "original": "e",
       "replacement": "East",
-      "source_file": "src/Example/ConstConstructorLib.hs",
-      "source_lines": [
-        "isNorth d = d == North"
-      ]
-    },
-    {
-      "binding": "isNorth",
-      "col_end": 14,
-      "col_start": 13,
-      "context_after": [
-        "",
-        "-- | A 'Tagged' value at a concrete type argument.  The only other",
-        "-- constructor is 'On', so 'ConstConstructor' produces exactly one mutant."
-      ],
-      "context_before": [
-        "-- expression carries no 'ConstConstructor' site.  The two 'Direction'-typed",
-        "-- operands do carry one each.",
-        "isNorth :: Direction -> Bool"
-      ],
-      "end_line": 80,
-      "id": [
-        "Example.ConstConstructorLib",
-        "ConstConstructor",
-        "80",
-        "13",
-        "14",
-        "3"
-      ],
-      "line": 80,
-      "mitigation": "If `d` always returns the same constructor this is an equivalent mutant that no test can kill; add `d` to this operator's `skip-calls-to` config to suppress it.",
-      "module": "Example.ConstConstructorLib",
-      "mutated_lines": [
-        "isNorth d = South == North"
-      ],
-      "operator": "ConstConstructor",
-      "original": "e",
-      "replacement": "South",
       "source_file": "src/Example/ConstConstructorLib.hs",
       "source_lines": [
         "isNorth d = d == North"
@@ -1430,16 +1210,16 @@
         "-- operands do carry one each.",
         "isNorth :: Direction -> Bool"
       ],
-      "end_line": 80,
+      "end_line": 82,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "80",
+        "82",
         "18",
         "23",
         "1"
       ],
-      "line": 80,
+      "line": 82,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "isNorth d = d == East"
@@ -1466,16 +1246,16 @@
         "-- operands do carry one each.",
         "isNorth :: Direction -> Bool"
       ],
-      "end_line": 80,
+      "end_line": 82,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "80",
+        "82",
         "18",
         "23",
         "2"
       ],
-      "line": 80,
+      "line": 82,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "isNorth d = d == South"
@@ -1504,16 +1284,16 @@
         "-- operands do carry one each.",
         "isNorth :: Direction -> Bool"
       ],
-      "end_line": 80,
+      "end_line": 82,
       "id": [
         "Example.ConstConstructorLib",
         "ConstBool",
-        "80",
+        "82",
         "13",
         "23",
         "1"
       ],
-      "line": 80,
+      "line": 82,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "isNorth d = True"
@@ -1540,16 +1320,16 @@
         "-- operands do carry one each.",
         "isNorth :: Direction -> Bool"
       ],
-      "end_line": 80,
+      "end_line": 82,
       "id": [
         "Example.ConstConstructorLib",
         "ConstBool",
-        "80",
+        "82",
         "13",
         "23",
         "2"
       ],
-      "line": 80,
+      "line": 82,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "isNorth d = False"
@@ -1578,16 +1358,16 @@
         "-- operands do carry one each.",
         "isNorth :: Direction -> Bool"
       ],
-      "end_line": 80,
+      "end_line": 82,
       "id": [
         "Example.ConstConstructorLib",
         "Negate",
-        "80",
+        "82",
         "13",
         "23",
         "1"
       ],
-      "line": 80,
+      "line": 82,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "isNorth d = not (d == North)"
@@ -1616,16 +1396,16 @@
         "--     two /other/ constructors and never by itself.",
         "directionOf :: Int -> Direction"
       ],
-      "end_line": 62,
+      "end_line": 63,
       "id": [
         "Example.ConstConstructorLib",
         "ConstBool",
-        "62",
+        "63",
         "20",
         "26",
         "1"
       ],
-      "line": 62,
+      "line": 63,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionOf n = if True then North else East"
@@ -1652,16 +1432,16 @@
         "--     two /other/ constructors and never by itself.",
         "directionOf :: Int -> Direction"
       ],
-      "end_line": 62,
+      "end_line": 63,
       "id": [
         "Example.ConstConstructorLib",
         "ConstBool",
-        "62",
+        "63",
         "20",
         "26",
         "2"
       ],
-      "line": 62,
+      "line": 63,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionOf n = if False then North else East"
@@ -1690,16 +1470,16 @@
         "--     two /other/ constructors and never by itself.",
         "directionOf :: Int -> Direction"
       ],
-      "end_line": 62,
+      "end_line": 63,
       "id": [
         "Example.ConstConstructorLib",
         "Negate",
-        "62",
+        "63",
         "20",
         "26",
         "1"
       ],
-      "line": 62,
+      "line": 63,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionOf n = if not (even n) then North else East"
@@ -1728,16 +1508,16 @@
         "--     two /other/ constructors and never by itself.",
         "directionOf :: Int -> Direction"
       ],
-      "end_line": 62,
+      "end_line": 63,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "62",
+        "63",
         "32",
         "37",
         "1"
       ],
-      "line": 62,
+      "line": 63,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionOf n = if even n then East else East"
@@ -1764,16 +1544,16 @@
         "--     two /other/ constructors and never by itself.",
         "directionOf :: Int -> Direction"
       ],
-      "end_line": 62,
+      "end_line": 63,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "62",
+        "63",
         "32",
         "37",
         "2"
       ],
-      "line": 62,
+      "line": 63,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionOf n = if even n then South else East"
@@ -1802,16 +1582,16 @@
         "--     two /other/ constructors and never by itself.",
         "directionOf :: Int -> Direction"
       ],
-      "end_line": 62,
+      "end_line": 63,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "62",
+        "63",
         "43",
         "47",
         "1"
       ],
-      "line": 62,
+      "line": 63,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionOf n = if even n then North else North"
@@ -1838,16 +1618,16 @@
         "--     two /other/ constructors and never by itself.",
         "directionOf :: Int -> Direction"
       ],
-      "end_line": 62,
+      "end_line": 63,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "62",
+        "63",
         "43",
         "47",
         "2"
       ],
-      "line": 62,
+      "line": 63,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionOf n = if even n then North else South"
@@ -1876,16 +1656,16 @@
         "--     two /other/ constructors and never by itself.",
         "directionOf :: Int -> Direction"
       ],
-      "end_line": 62,
+      "end_line": 63,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "62",
+        "63",
         "17",
         "47",
         "1"
       ],
-      "line": 62,
+      "line": 63,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionOf n = North"
@@ -1912,16 +1692,16 @@
         "--     two /other/ constructors and never by itself.",
         "directionOf :: Int -> Direction"
       ],
-      "end_line": 62,
+      "end_line": 63,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "62",
+        "63",
         "17",
         "47",
         "2"
       ],
-      "line": 62,
+      "line": 63,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionOf n = East"
@@ -1929,42 +1709,6 @@
       "operator": "ConstConstructor",
       "original": "e",
       "replacement": "East",
-      "source_file": "src/Example/ConstConstructorLib.hs",
-      "source_lines": [
-        "directionOf n = if even n then North else East"
-      ]
-    },
-    {
-      "binding": "directionOf",
-      "col_end": 47,
-      "col_start": 17,
-      "context_after": [
-        "",
-        "-- | The directions for a list of numbers.",
-        "--"
-      ],
-      "context_before": [
-        "--   * the two branches, which are constructors, so each is replaced by the",
-        "--     two /other/ constructors and never by itself.",
-        "directionOf :: Int -> Direction"
-      ],
-      "end_line": 62,
-      "id": [
-        "Example.ConstConstructorLib",
-        "ConstConstructor",
-        "62",
-        "17",
-        "47",
-        "3"
-      ],
-      "line": 62,
-      "module": "Example.ConstConstructorLib",
-      "mutated_lines": [
-        "directionOf n = South"
-      ],
-      "operator": "ConstConstructor",
-      "original": "e",
-      "replacement": "South",
       "source_file": "src/Example/ConstConstructorLib.hs",
       "source_lines": [
         "directionOf n = if even n then North else East"
@@ -1982,20 +1726,20 @@
         "--"
       ],
       "context_before": [
-        "-- 'ConstConstructor' fires on it at arity 1 and produces @(\\\\_ -> North)@,",
-        "-- @(\\\\_ -> East)@ and @(\\\\_ -> South)@.",
+        "-- and @(\\\\_ -> East)@, and @(\\\\_ -> South)@ too where @max-replacements@",
+        "-- lets it.",
         "directionsOf :: [Int] -> [Direction]"
       ],
-      "end_line": 70,
+      "end_line": 72,
       "id": [
         "Example.ConstConstructorLib",
         "ConstEmptyList",
-        "70",
+        "72",
         "16",
         "19",
         "1"
       ],
-      "line": 70,
+      "line": 72,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionsOf = (\\_ _ -> []) directionOf"
@@ -2020,20 +1764,20 @@
         "--"
       ],
       "context_before": [
-        "-- 'ConstConstructor' fires on it at arity 1 and produces @(\\\\_ -> North)@,",
-        "-- @(\\\\_ -> East)@ and @(\\\\_ -> South)@.",
+        "-- and @(\\\\_ -> East)@, and @(\\\\_ -> South)@ too where @max-replacements@",
+        "-- lets it.",
         "directionsOf :: [Int] -> [Direction]"
       ],
-      "end_line": 70,
+      "end_line": 72,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "70",
+        "72",
         "20",
         "31",
         "1"
       ],
-      "line": 70,
+      "line": 72,
       "mitigation": "If `directionOf` always returns the same constructor this is an equivalent mutant that no test can kill; add `directionOf` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -2057,20 +1801,20 @@
         "--"
       ],
       "context_before": [
-        "-- 'ConstConstructor' fires on it at arity 1 and produces @(\\\\_ -> North)@,",
-        "-- @(\\\\_ -> East)@ and @(\\\\_ -> South)@.",
+        "-- and @(\\\\_ -> East)@, and @(\\\\_ -> South)@ too where @max-replacements@",
+        "-- lets it.",
         "directionsOf :: [Int] -> [Direction]"
       ],
-      "end_line": 70,
+      "end_line": 72,
       "id": [
         "Example.ConstConstructorLib",
         "ConstConstructor",
-        "70",
+        "72",
         "20",
         "31",
         "2"
       ],
-      "line": 70,
+      "line": 72,
       "mitigation": "If `directionOf` always returns the same constructor this is an equivalent mutant that no test can kill; add `directionOf` to this operator's `skip-calls-to` config to suppress it.",
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
@@ -2079,43 +1823,6 @@
       "operator": "ConstConstructor",
       "original": "f",
       "replacement": "\\_ -> East",
-      "source_file": "src/Example/ConstConstructorLib.hs",
-      "source_lines": [
-        "directionsOf = map directionOf"
-      ]
-    },
-    {
-      "binding": "directionsOf",
-      "col_end": 31,
-      "col_start": 20,
-      "context_after": [
-        "",
-        "-- | Whether a direction is north.",
-        "--"
-      ],
-      "context_before": [
-        "-- 'ConstConstructor' fires on it at arity 1 and produces @(\\\\_ -> North)@,",
-        "-- @(\\\\_ -> East)@ and @(\\\\_ -> South)@.",
-        "directionsOf :: [Int] -> [Direction]"
-      ],
-      "end_line": 70,
-      "id": [
-        "Example.ConstConstructorLib",
-        "ConstConstructor",
-        "70",
-        "20",
-        "31",
-        "3"
-      ],
-      "line": 70,
-      "mitigation": "If `directionOf` always returns the same constructor this is an equivalent mutant that no test can kill; add `directionOf` to this operator's `skip-calls-to` config to suppress it.",
-      "module": "Example.ConstConstructorLib",
-      "mutated_lines": [
-        "directionsOf = map (\\_ -> South)"
-      ],
-      "operator": "ConstConstructor",
-      "original": "f",
-      "replacement": "\\_ -> South",
       "source_file": "src/Example/ConstConstructorLib.hs",
       "source_lines": [
         "directionsOf = map directionOf"
@@ -2133,20 +1840,20 @@
         "--"
       ],
       "context_before": [
-        "-- 'ConstConstructor' fires on it at arity 1 and produces @(\\\\_ -> North)@,",
-        "-- @(\\\\_ -> East)@ and @(\\\\_ -> South)@.",
+        "-- and @(\\\\_ -> East)@, and @(\\\\_ -> South)@ too where @max-replacements@",
+        "-- lets it.",
         "directionsOf :: [Int] -> [Direction]"
       ],
-      "end_line": 70,
+      "end_line": 72,
       "id": [
         "Example.ConstConstructorLib",
         "ConstEmptyList",
-        "70",
+        "72",
         "16",
         "31",
         "1"
       ],
-      "line": 70,
+      "line": 72,
       "module": "Example.ConstConstructorLib",
       "mutated_lines": [
         "directionsOf = (\\_ -> [])"

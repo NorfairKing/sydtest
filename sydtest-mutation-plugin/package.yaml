@@ -1,5 +1,5 @@
 name: sydtest-mutation-plugin
-version: 0.6.0.0
+version: 0.6.1.0
 github: "NorfairKing/sydtest"
 license: OtherLicense
 license-file: LICENSE.md
@@ -30,6 +30,7 @@ library:
   - path
   - path-io
   - safe-coloured-text
+  - scientific
   - sydtest-mutation-runtime >=0.3
   - template-haskell
   - text

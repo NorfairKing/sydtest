@@ -44,9 +44,14 @@ operators:
   # is given, so replacing a call to it with a constant produces an
   # equivalent, unkillable mutant.  Listing it here skips the operator at
   # every call to it.
+  #
+  # Exercises the 'ConstConstructor' cap: 'Direction' has three constructors,
+  # so a site of it that is not built from one of them is offered only the
+  # first two, while a site built from one is offered the other two as before.
   ConstConstructor:
     skip-calls-to:
       - constantDirection
+    max-replacements: 2
   # Exercises 'ListLit' suppression: 'report' (in Example.ListLitCallsLib)
   # stands in for a log or an error function, whose argument is a message
   # nobody asserts the wording of. Listing it here skips the operator on a list

@@ -88,3 +88,16 @@ spec = describe "Settings parser" $ do
     operatorExtraStrings "absent" extra `shouldBe` []
     operatorExtraStrings "skip-calls-to" (Map.fromList [("skip-calls-to", JSON.Bool True)])
       `shouldBe` []
+
+  it "reads a natural-number operator key with operatorExtraNatural" $ do
+    let extra = Map.fromList [("max-replacements", JSON.toJSON (2 :: Int))]
+    operatorExtraNatural "max-replacements" extra `shouldBe` Just 2
+    -- A missing key, a negative or fractional number and a non-number all
+    -- yield nothing.
+    operatorExtraNatural "absent" extra `shouldBe` Nothing
+    operatorExtraNatural "max-replacements" (Map.fromList [("max-replacements", JSON.toJSON (-1 :: Int))])
+      `shouldBe` Nothing
+    operatorExtraNatural "max-replacements" (Map.fromList [("max-replacements", JSON.toJSON (1.5 :: Double))])
+      `shouldBe` Nothing
+    operatorExtraNatural "max-replacements" (Map.fromList [("max-replacements", JSON.Bool True)])
+      `shouldBe` Nothing

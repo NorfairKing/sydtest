@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1.0] - 2026-12-18
+
+### Added
+
+* `ConstConstructor` takes a `max-replacements` config key, which offers at
+  most that many replacement constructors at each site, so a type with many
+  constructors no longer makes up most of a run.
+
 ## [0.6.0.0] - 2026-12-12
 
 ### Changed

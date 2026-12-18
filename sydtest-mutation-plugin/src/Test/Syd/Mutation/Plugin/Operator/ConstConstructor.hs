@@ -21,7 +21,7 @@ import GHC.Types.Name.Occurrence (isSymOcc, occNameString)
 import GHC.Types.Var (isTyVar)
 import Test.Syd.Mutation.Plugin.Instrument (InstrM, InstrumentEnv (..), MutationAlt (..), MutationOperator (..), MutationOperatorKind (..), OpAppCtx (..), SrcSpanDelta (..))
 import Test.Syd.Mutation.Plugin.Operator.Util (ConstFnMatch (..), ConstructorHeads (..), arrowTy, collectApp, headFunctionName, mkConstLambda, nameMatchCandidates, prefixFormPreview, viewConstFnResultBy)
-import Test.Syd.Mutation.Plugin.OptParse (OperatorConfig (..), operatorExtraStrings)
+import Test.Syd.Mutation.Plugin.OptParse (OperatorConfig (..), operatorExtraNatural, operatorExtraStrings)
 
 -- | Replace an expression whose type is @arg1 -> ... -> argN -> T tys@ (with
 -- @N >= 0@) with a constant function returning a nullary constructor of @T@,
@@ -80,6 +80,19 @@ import Test.Syd.Mutation.Plugin.OptParse (OperatorConfig (..), operatorExtraStri
 -- module it is imported through.  This is the same matching the @ignore@ key
 -- and the other operators' @skip-calls-to@ keys use.
 --
+-- A type with many constructors, such as an enumeration of a hundred names,
+-- gets a mutant per constructor at every site of its type, which can make up
+-- most of a run.
+-- A test that tells a value apart from one other constructor almost always
+-- tells it apart from every other, so those mutants rarely survive alone.
+-- The operator's @max-replacements@ config key offers at most that many
+-- replacements at each site, the first in the order the type declares its
+-- constructors, leaving out the one the site is already built from:
+--
+-- > operators:
+-- >   ConstConstructor:
+-- >     max-replacements: 2
+--
 -- The manifest preview names the constructor unqualified even when the
 -- mutated module does not have it in scope.  The mutant itself is built from
 -- the constructor's 'Id' and compiles regardless of scope, so this only
@@ -110,6 +123,7 @@ action le ConstFnMatch {cfnArgTys, cfnResTy, cfnTyConArgs} cons = do
   rdrEnv <- asks instrumentEnvRdrEnv
   let extra = maybe Map.empty operatorConfigExtra (Map.lookup "ConstConstructor" opsConfig)
   let skipCallsTo = operatorExtraStrings "skip-calls-to" extra
+  let maxReplacements = operatorExtraNatural "max-replacements" extra
   let skipThisCall = case headFunctionName (fst (collectApp le)) of
         Just n -> any (`elem` skipCallsTo) (nameMatchCandidates rdrEnv n)
         Nothing -> False
@@ -159,7 +173,7 @@ action le ConstFnMatch {cfnArgTys, cfnResTy, cfnTyConArgs} cons = do
                     mutAltDelta = delta,
                     mutAltMitigation = mitigationFor le headCon
                   }
-       in pure [mkAlt dc | dc <- cons, Just dc /= headCon]
+       in pure (map mkAlt (maybe id take maxReplacements [dc | dc <- cons, Just dc /= headCon]))
 
 -- | Hint shown for a surviving mutation: if the called function always
 -- answers with the same constructor the mutant is equivalent (unkillable),

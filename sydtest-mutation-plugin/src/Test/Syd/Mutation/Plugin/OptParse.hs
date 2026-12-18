@@ -10,6 +10,7 @@ module Test.Syd.Mutation.Plugin.OptParse
     operatorsConfigDisabled,
     operatorExtraFlag,
     operatorExtraStrings,
+    operatorExtraNatural,
     defaultSettings,
     parseSettings,
     resolveSettings,
@@ -23,6 +24,7 @@ import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map (Map)
 import qualified Data.Map as Map
+import qualified Data.Scientific as Scientific
 import Data.Text (Text)
 import qualified Data.Text as T
 import GHC.Generics (Generic)
@@ -115,6 +117,17 @@ operatorExtraStrings :: Text -> Map Text Value -> [Text]
 operatorExtraStrings k m = case Map.lookup k m of
   Just (Array arr) -> [t | String t <- toList arr]
   _ -> []
+
+-- | Read a natural-number key from an operator's 'operatorConfigExtra'.
+-- 'Nothing' when the key is missing, or is not a whole number of at least
+-- zero.  Used by operators that take a limit (e.g. 'ConstConstructor' reads
+-- @max-replacements@).
+operatorExtraNatural :: Text -> Map Text Value -> Maybe Int
+operatorExtraNatural k m = case Map.lookup k m of
+  Just (Number n) -> case Scientific.toBoundedInteger n of
+    Just i | i >= 0 -> Just i
+    _ -> Nothing
+  _ -> Nothing
 
 -- | Decode the raw @operators@ config object into a per-operator map.
 decodeOperatorsConfig :: Object -> Map Text OperatorConfig

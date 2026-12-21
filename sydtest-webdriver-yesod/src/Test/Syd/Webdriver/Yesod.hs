@@ -1,6 +1,7 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE NumericUnderscores #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE ScopedTypeVariables #-}
@@ -19,6 +20,7 @@ module Test.Syd.Webdriver.Yesod
     openRouteWithParams,
     getCurrentRoute,
     currentRouteShouldBe,
+    waitForRoute,
 
     -- ** Finding elements by I18N Messages
     getLinkTextI,
@@ -29,12 +31,14 @@ module Test.Syd.Webdriver.Yesod
 where
 
 import Control.Arrow
+import Control.Concurrent (threadDelay)
 import Control.Monad.Reader
 import qualified Data.ByteString.Builder as BB
 import qualified Data.ByteString.Lazy as LB
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
+import GHC.Clock (getMonotonicTime)
 import Network.HTTP.Client as HTTP
 import qualified Network.HTTP.Types as HTTP
 import Network.URI
@@ -124,14 +128,69 @@ getCurrentRoute = do
     unJust (a, Just b) = (a, b)
     unJust (a, Nothing) = (a, "")
 
--- | Get the current 'Route' and check that it equals the given route
+-- | Wait for the current 'Route' to equal the given route, like
+-- 'waitForRoute', and fail with the difference from the last route seen if
+-- it does not.
 currentRouteShouldBe ::
   (Show (Route app), Yesod.ParseRoute app) =>
   Route app ->
   WebdriverTestM app ()
 currentRouteShouldBe expected = do
-  actual <- getCurrentRoute
-  liftIO $ actual `shouldBe` expected
+  result <- pollCurrentRoute $ \route -> if route == expected then Just () else Nothing
+  case result of
+    Right () -> pure ()
+    Left actual -> liftIO $ actual `shouldBe` expected
+
+-- | Wait until the current 'Route' is one that the given function accepts,
+-- and return what the function produced from it.
+--
+-- A command such as clicking a submit button can return before the browser
+-- has navigated to the resulting page, so the route right after it can
+-- still be the old one.
+-- This polls the current route instead, and fails with the last route seen
+-- if no accepted route appears within a few seconds.
+waitForRoute ::
+  (Show (Route app), Yesod.ParseRoute app) =>
+  (Route app -> Maybe a) ->
+  WebdriverTestM app a
+waitForRoute accept = do
+  result <- pollCurrentRoute accept
+  case result of
+    Right a -> pure a
+    Left actual ->
+      liftIO $
+        expectationFailure $
+          unlines
+            [ "Timed out waiting for an accepted route. The last route was:",
+              ppShow actual
+            ]
+
+-- | Poll the current 'Route' until the given function accepts it, or give up
+-- and return the last route seen.
+pollCurrentRoute ::
+  (Yesod.ParseRoute app) =>
+  (Route app -> Maybe a) ->
+  WebdriverTestM app (Either (Route app) a)
+pollCurrentRoute accept = do
+  start <- liftIO getMonotonicTime
+  let go = do
+        route <- getCurrentRoute
+        case accept route of
+          Just a -> pure (Right a)
+          Nothing -> do
+            now <- liftIO getMonotonicTime
+            if now - start >= routeTimeoutSeconds
+              then pure (Left route)
+              else do
+                liftIO $ threadDelay routePollIntervalMicroseconds
+                go
+  go
+
+routeTimeoutSeconds :: Double
+routeTimeoutSeconds = 10
+
+routePollIntervalMicroseconds :: Int
+routePollIntervalMicroseconds = 50_000
 
 -- | Get the link text for a given I18N message.
 --

@@ -5,7 +5,7 @@
 }:
 mkDerivation {
   pname = "sydtest-webdriver-yesod";
-  version = "0.0.1.0";
+  version = "0.0.2.0";
   src = ./.;
   libraryHaskellDepends = [
     base bytestring http-client http-types mtl network-uri sydtest
@@ -13,7 +13,7 @@ mkDerivation {
     yesod
   ];
   testHaskellDepends = [
-    base path path-io sydtest sydtest-webdriver yesod
+    base path path-io sydtest sydtest-webdriver webdriver yesod
   ];
   testToolDepends = [ sydtest-discover ];
   description = "A webdriver+yesod companion library for sydtest";

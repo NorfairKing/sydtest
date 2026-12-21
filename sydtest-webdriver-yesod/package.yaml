@@ -1,5 +1,5 @@
 name: sydtest-webdriver-yesod
-version: 0.0.1.0
+version: 0.0.2.0
 license: OtherLicense
 license-file: LICENSE.md
 author: "Tom Sydney Kerckhove"
@@ -48,4 +48,5 @@ tests:
     - sydtest
     - sydtest-webdriver
     - sydtest-webdriver-yesod
+    - webdriver
     - yesod
